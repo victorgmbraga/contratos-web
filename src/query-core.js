@@ -1,8 +1,9 @@
 import { assert } from './errors.js';
 import { validateQuery, validateDomains, validateSuggest, validateDocument, validateDetailPage } from './validation.js';
-import { project, identity, plain, scalarText } from './adapter.js';
+import { project, plain, scalarText } from './adapter.js';
 import { operation, delay } from './operation.js';
 import { csvWriter } from './csv.js';
+import { createExportIdentityCheck } from './export-identity.js';
 import { catalogDomains, referenceDomains } from './filter-domains.js';
 import { columnsFor, capabilities, documentNames } from './schema.js';
 
@@ -40,21 +41,6 @@ const ownerLimitCodes = new Set([
  */
 function exportMetadata({ data: _data, ...metadata }, rows, scope) {
   return { ...metadata, exported_rows: rows, export_scope: scope };
-}
-function projectCsvDocuments(items, seen = new Set()) {
-  return items.map(raw => {
-    const key = identity(raw);
-    assert(
-      key && !seen.has(key),
-      'SOURCE_CHANGED',
-      'Documento duplicado ou sem identidade durante a coleta. Repita a consulta.',
-      409,
-      {},
-      true
-    );
-    seen.add(key);
-    return project(raw);
-  });
 }
 export class QueryService {
   constructor(config, client) {
@@ -136,7 +122,7 @@ export class QueryService {
       422,
       { source_total: head.total, limit }
     );
-    const seen = new Set(),
+    const checkIdentity = createExportIdentityCheck(true),
       pages = Math.max(1, Math.ceil(head.total / size));
     // A próxima página é solicitada enquanto a atual é projetada e codificada,
     // para que a coleta fique limitada pelo ritmo de chamadas e não pela latência.
@@ -176,7 +162,8 @@ export class QueryService {
         {},
         true
       );
-      const documents = projectCsvDocuments(current.items, seen);
+      const documents = current.items.map(project);
+      documents.forEach(checkIdentity);
       yield { documents, source_total: head.total, page, pages };
       await delay(0, op.signal);
     }
@@ -277,7 +264,8 @@ export class QueryService {
           'O PNCP retornou uma página incompatível com o total e o tamanho solicitado.',
           502
         );
-        const documents = projectCsvDocuments(current.items);
+        const documents = current.items.map(project);
+        documents.forEach(createExportIdentityCheck(true));
         for (let offset = 0; offset < documents.length; offset += 25) {
           op.check();
           writer.append(documents.slice(offset, offset + 25));

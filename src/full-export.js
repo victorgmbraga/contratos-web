@@ -4,6 +4,7 @@ import { project, plain, scalarText } from './adapter.js';
 import { delay, operation } from './operation.js';
 import { documentNames } from './schema.js';
 import { documentResources } from './document-details.js';
+import { createExportIdentityCheck, exportDocumentIdentity } from './export-identity.js';
 
 // Exportação completa: os documentos da consulta com tudo o que o painel de detalhes mostra
 // (detalhes, itens e resultados, listagens vinculadas e seus registros filhos) num JSON, com os
@@ -19,37 +20,6 @@ const RELATED_PAGE_SIZE = 50;
 const MAX_PAGES = 1000;
 const childResources = ['termos', 'empenhos', 'instrumentocobranca'];
 
-function documentIdentity(doc) {
-  return (
-    doc._document || (doc.tipo_documento === 'edital' && doc._purchase ? { type: 'edital', ...doc._purchase } : null)
-  );
-}
-function checkDuplicates(documents) {
-  const searchIds = new Set(),
-    nativeIds = new Set();
-  for (const doc of documents) {
-    const identity = documentIdentity(doc);
-    const nativeId =
-      identity &&
-      [
-        identity.type,
-        identity.cnpj,
-        identity.ano,
-        BigInt(identity.sequencial),
-        identity.type === 'ata' ? BigInt(identity.sequencial_compra) : ''
-      ].join('/');
-    assert(
-      !searchIds.has(doc._identity) && !nativeIds.has(nativeId),
-      'SOURCE_CHANGED',
-      'O PNCP retornou um documento duplicado. Repita a consulta.',
-      409,
-      {},
-      true
-    );
-    if (doc._identity) searchIds.add(doc._identity);
-    if (nativeId) nativeIds.add(nativeId);
-  }
-}
 const omit = (record, keys) => Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
 const publicFields = doc => Object.fromEntries(Object.entries(doc).filter(([key]) => !key.startsWith('_')));
 const withoutEnvelope = result => omit(result, ['api_version', 'request_id', 'upstream_requests', 'source']);
@@ -143,7 +113,7 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
     op.finish();
   }
   const documents = head.items.map(project);
-  checkDuplicates(documents);
+  documents.forEach(createExportIdentityCheck());
   const encoder = new TextEncoder();
   let done = 0,
     files = 0,
@@ -211,7 +181,7 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
 
   async function collect(doc, index) {
     const type = doc.tipo_documento,
-      identity = documentIdentity(doc);
+      identity = exportDocumentIdentity(doc);
     const entry = {
       indice: index + 1,
       tipo_documento: type,
@@ -265,8 +235,15 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
         entry.listagens[resource] = records;
         if (resource === 'arquivos') entry.arquivos.push(...records.map(record => fileRecord('arquivos', record)));
         if (type === 'contrato' && childResources.includes(resource))
-          for (const record of records) {
-            if (!record.sequencial) continue;
+          for (const [position, record] of records.entries()) {
+            if (!record.sequencial) {
+              entry.erros.push({
+                secao: resource,
+                codigo: 'MISSING_IDENTITY',
+                mensagem: `A fonte não forneceu um sequencial válido para consultar o registro ${position + 1} da listagem.`
+              });
+              continue;
+            }
             await guard(entry, `${resource}/${record.sequencial}`, async () => {
               const child = plain(
                 await service.contractChild(identity, resource, record.sequencial, signal, nextId(), budget)

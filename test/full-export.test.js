@@ -5,7 +5,7 @@ import { QueryService } from '../src/query-core.js';
 import { fullExport, FULL_EXPORT_LIMIT } from '../src/full-export.js';
 import { documentResources } from '../src/document-details.js';
 import { createRuntime } from '../src/browser/runtime.js';
-import { demoFetch, demoDocuments } from './demo-fixtures.js';
+import { demoFetch, demoDocuments, demoContracts, demoDocumentRelated } from './demo-fixtures.js';
 import { config, service as fixtureService, document, query } from './helpers.js';
 
 const fileDownload = u => /\/arquivos\/\d+$/.test(u.pathname);
@@ -402,13 +402,18 @@ test('FULL-17: rejeita consulta não objeto, trata numeroItem textual ou fora de
     await assert.rejects(fullExport(empty.service, bad, new AbortController().signal, 'x'), { code: 'INVALID_TYPE' });
   assert.equal(empty.requests.length, 0);
 
-  const missingIdentity = fixtureService([document(1, { orgao_cnpj: null })]);
-  const [noId] = exportJson(await run(missingIdentity.service)).documentos;
-  assert.equal(noId.identificacao, null);
-  assert.deepEqual(
-    noId.erros.map(e => [e.secao, e.codigo]),
-    [['documento', 'MISSING_IDENTITY']]
-  );
+  const missingIds = { orgao_cnpj: null, id: null, numero_controle_pncp: null };
+  const missingIdentity = fixtureService([document(1, missingIds), document(2, missingIds)]);
+  const withoutIds = exportJson(await run(missingIdentity.service));
+  assert.equal(withoutIds.documentos.length, 2);
+  assert.equal(withoutIds.resumo.erros, 2);
+  for (const noId of withoutIds.documentos) {
+    assert.equal(noId.identificacao, null);
+    assert.deepEqual(
+      noId.erros.map(e => [e.secao, e.codigo]),
+      [['documento', 'MISSING_IDENTITY']]
+    );
+  }
 
   const mixedItems = fixtureService([document(1)], {
     itemQuantity: 2,
@@ -489,4 +494,41 @@ test('FULL-18: isola falhas em detalhes, resultados e filhos de contrato e colet
   const [, ok] = await Promise.all([first, second]);
   assert.equal(ok.total, 1);
   assert.equal(calls, 2);
+});
+
+test('FULL-19: registra filhos sem sequencial no documento e no resumo e preserva a coleta dos demais', async () => {
+  const numberFields = {
+    termos: 'numeroTermoContrato',
+    empenhos: 'numeroEmpenho',
+    instrumentocobranca: 'numeroInstrumentoCobranca'
+  };
+  const { service } = demoService({
+    fail: url => {
+      if (url.pathname === '/api/search') return Response.json({ items: demoContracts.slice(0, 1), total: 1 });
+      if (url.pathname.endsWith('/termos/quantidade')) return Response.json(2);
+      const resource = url.pathname.split('/').at(-1);
+      if (!Object.hasOwn(numberFields, resource)) return null;
+      const [valid] = demoDocumentRelated({ type: 'contrato' }, resource);
+      const records = [{ [numberFields[resource]]: 'Sem sequencial' }, valid];
+      return Response.json(resource === 'empenhos' ? { data: records, totalRegistros: records.length } : records);
+    }
+  });
+
+  const result = await run(service, { document_type: 'contrato' });
+  const json = exportJson(result);
+  const [doc] = json.documentos;
+  assert.equal(result.metadata.errors, 3);
+  assert.equal(json.resumo.erros, 3);
+  for (const resource of Object.keys(numberFields)) {
+    const error = doc.erros.find(error => error.secao === resource);
+    assert.equal(error?.codigo, 'MISSING_IDENTITY');
+    assert.match(error.mensagem, /registro 1/);
+    const [missing, valid] = doc.listagens[resource];
+    assert.equal(missing.sequencial, null);
+    assert(missing.fields.some(field => field.value === 'Sem sequencial'));
+    assert.equal(valid.sequencial, '1');
+    assert((resource === 'termos' ? valid.arquivos : valid.detalhe).length > 0);
+  }
+  assert(doc.detalhes.fields.length > 0);
+  assert(doc.arquivos.some(file => file.origem === 'termos/1' && file.url));
 });

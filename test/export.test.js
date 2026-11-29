@@ -45,6 +45,33 @@ test('EXP-01D: os dois escopos rejeitam documentos duplicados ou sem identidade'
   }
 });
 
+test('EXP-01E: os dois escopos rejeitam a mesma identidade nativa com IDs de busca distintos', async () => {
+  const docs = [
+    document(1, { numero_controle_pncp: null }),
+    document(2, { numero_controle_pncp: null, numero_sequencial: '0001' })
+  ];
+  const { service: exporter } = service(docs);
+  for (const scope of ['page', 'all'])
+    await assert.rejects(exporter.export(query(), null, null, { scope }), { code: 'SOURCE_CHANGED' });
+
+  const { service: withoutNativeId } = service([document(1, { ano: null }), document(2, { ano: null })]);
+  for (const scope of ['page', 'all']) {
+    const result = await withoutNativeId.export(query(), null, null, { scope });
+    assert.equal(result.metadata.exported_rows, 2);
+  }
+});
+
+test('EXP-01F: o CSV completo rejeita a mesma identidade nativa em páginas diferentes', async () => {
+  const docs = Array.from({ length: 10 }, (_, i) => document(i + 1));
+  docs.push(document(11, { numero_sequencial: '0001' }));
+  const { service: exporter, requests } = service(docs);
+  await assert.rejects(exporter.export(query()), { code: 'SOURCE_CHANGED' });
+  assert.deepEqual(
+    requests.map(u => u.searchParams.get('pagina')),
+    ['1', '2']
+  );
+});
+
 test('EXP-02: última página falha ou buffer excede não devolve CSV parcial', async () => {
   const docs = Array.from({ length: 12 }, (_, i) => document(i + 1));
   const s = service(docs, {
