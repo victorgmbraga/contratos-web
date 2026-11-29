@@ -15,6 +15,7 @@ export async function uiDemoFetch(url, init) {
     const items = Array.from({ length: Math.min(size, 10000 - (page - 1) * size) }, (_, i) => ({
       ...demoDocuments[i % demoDocuments.length],
       id: `benchmark-${(page - 1) * size + i + 1}`,
+      numero_sequencial: String((page - 1) * size + i + 1),
       numero_controle_pncp: `benchmark-${(page - 1) * size + i + 1}`
     }));
     return Response.json({ items, total: 10000 });
@@ -33,6 +34,7 @@ export async function uiDemoFetch(url, init) {
     const docs = Array.from({ length: size }, (_, i) => ({
       ...demoDocuments[i % demoDocuments.length],
       id: `janela-${(page - 1) * size + i + 1}`,
+      numero_sequencial: String((page - 1) * size + i + 1),
       numero_controle_pncp: `janela-${(page - 1) * size + i + 1}`
     }));
     return Response.json({ items: docs, total: 4143240 });
@@ -41,6 +43,7 @@ export async function uiDemoFetch(url, init) {
     const docs = Array.from({ length: 164 }, (_, i) => ({
       ...demoDocuments[i % demoDocuments.length],
       id: `pagina-${i + 1}`,
+      numero_sequencial: String(i + 1),
       numero_controle_pncp: `pagina-${i + 1}`
     }));
     const size = Number(u.searchParams.get('tam_pagina')),
