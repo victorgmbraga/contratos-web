@@ -242,7 +242,9 @@ async function interfaceFixture(options = {}) {
           break;
         case 'contractChild':
           childRequests.push(payload);
-          result = await core.contractChild(payload.document, payload.resource, payload.sequence, callOptions.signal);
+          result = options.childHandler
+            ? await options.childHandler(payload, callOptions, core)
+            : await core.contractChild(payload.document, payload.resource, payload.sequence, callOptions.signal);
           break;
         default:
           throw new Error(`Unexpected method: ${method}`);
@@ -1565,6 +1567,34 @@ test('QUERY-URL-UI-06: navegar no histórico cancela a busca pendente e resposta
   await goingBack;
   assert.equal(ui.browser.href(), original);
   assert.equal(ui.nodes.get('result-title').textContent, '64 editais');
+});
+
+test('QUERY-URL-UI: Avançar de uma URL inválida restaura a busca mesmo quando os critérios são iguais', async () => {
+  const invalid = 'https://example.test/?pagina=101',
+    ui = await interfaceFixture({ href: invalid });
+  await ui.nodes.get('clear-button').fire('click');
+  const valid = ui.browser.href(),
+    query = ui.state(),
+    page = ui.renderedPage();
+  assert(page.ids.length > 0);
+  await ui.browser.back();
+  assert.equal(ui.browser.href(), invalid);
+  assert.match(ui.nodes.get('notice-message').textContent, /Parâmetros inválidos na URL/);
+  assert.equal(ui.nodes.get('clear-button').hidden, false);
+  assert.equal(ui.nodes.get('export-button').disabled, true);
+  await ui.browser.forward();
+  assert.equal(ui.browser.href(), valid);
+  assert.deepEqual(ui.state(), query);
+  assert.deepEqual(ui.renderedPage(), page);
+  assert.equal(ui.nodes.get('notice').hidden, true);
+  assert.equal(ui.nodes.get('clear-button').hidden, true);
+  assert.equal(ui.nodes.get('export-button').disabled, false);
+  assert.equal(ui.nodes.get('export-page-button').disabled, false);
+  assert.equal(ui.requests.length, 1, 'A página válida pode ser restaurada do cache');
+  assert.equal(ui.browser.entries.length, 2);
+  await ui.nodes.get('export-page-button').fire('click');
+  assert.deepEqual(ui.exportRequests[0], { query, scope: 'page' });
+  assert.equal(ui.downloads.length, 1);
 });
 
 test('QUERY-URL-UI-07: navegação durante a inicialização utiliza a URL atual na primeira consulta', async () => {
@@ -3335,19 +3365,37 @@ test('CONTRACTS-UI-04: os dados nativos e cinco listas do contrato carregam ante
   assert(!fields.some(([label]) => label === 'Modalidade'));
 });
 
-test('CONTRACTS-UI-05: arquivos de termos e detalhes de empenhos/instrumentos consultam somente o filho escolhido', async () => {
-  const ui = await interfaceFixture();
+test('CONTRACTS-UI-05: filhos da página confirmada podem ser consultados após falha na paginação', async () => {
+  const resources = ['termos', 'empenhos', 'instrumentocobranca'],
+    ui = await interfaceFixture({
+      relatedHandler: async (payload, options, core) => {
+        if (payload.page === 2) throw new Error('Falha temporária na listagem.');
+        const result = await core.documentRelated(
+          payload.document,
+          payload.resource,
+          payload.page,
+          payload.size,
+          options.signal
+        );
+        return resources.includes(payload.resource) ? { ...result, total: 11, total_pages: 2 } : result;
+      }
+    });
   await ui.openDocument(project(demoContracts[0]));
   assert.equal(ui.childRequests.length, 0);
-  for (const resource of ['termos', 'empenhos', 'instrumentocobranca']) {
+  for (const resource of resources) {
     await ui.nodes.get(`detail-tab-${resource}`).fire('click');
-    const card = ui.nodes.get(`detail-panel-${resource}`).children[2].children[0],
+    const [, , list, status, pager] = ui.nodes.get(`detail-panel-${resource}`).children,
+      card = list.children[0],
       button = card.children[2],
       extra = card.children[3];
+    await paginationButton(pager, 'next').fire('click');
+    assert.equal(status.textContent, 'Falha temporária na listagem.');
+    assert.equal(list.children[0], card);
+    assert.equal(paginationButton(pager, 1).getAttribute('aria-current'), 'page');
     await button.fire('click');
     assert.equal(extra.hidden, false);
     assert.equal(button.getAttribute('aria-expanded'), 'true');
-    assert(extra.children.length > 0);
+    assert(extra.children.some(child => ['article', 'dl'].includes(child.tagName)));
     assert.deepEqual(ui.childRequests.at(-1), {
       document: { type: 'contrato', cnpj: '00000000000000', ano: '2026', sequencial: '1' },
       resource,
@@ -3359,7 +3407,54 @@ test('CONTRACTS-UI-05: arquivos de termos e detalhes de empenhos/instrumentos co
     assert.equal(extra.hidden, false);
   }
   assert.equal(ui.childRequests.length, 3);
-  assert.equal(ui.relatedRequests.length, 5);
+  assert.equal(ui.relatedRequests.length, 8);
+});
+
+test('CONTRACTS-UI: uma consulta filha é cancelada quando seu cartão sai da página ou os detalhes são fechados', async () => {
+  let failPage = true;
+  const children = [],
+    ui = await interfaceFixture({
+      relatedHandler: async (payload, options, core) => {
+        if (payload.resource !== 'termos')
+          return core.documentRelated(payload.document, payload.resource, payload.page, payload.size, options.signal);
+        if (payload.page === 2 && failPage) throw new Error('Falha temporária na listagem.');
+        const first = await core.documentRelated(payload.document, payload.resource, 1, payload.size, options.signal);
+        return { ...first, page: payload.page, total: 11, total_pages: 2 };
+      },
+      childHandler: (_payload, { signal }) => {
+        const { promise, resolve } = Promise.withResolvers();
+        children.push({ signal, resolve });
+        return promise;
+      }
+    });
+  await ui.openDocument(project(demoContracts[0]));
+  await ui.nodes.get('detail-tab-termos').fire('click');
+  const [, , list, status, pager] = ui.nodes.get('detail-panel-termos').children,
+    firstCard = list.children[0],
+    firstLoad = firstCard.children[2].fire('click');
+  assert(await until(() => children.length === 1));
+  await paginationButton(pager, 'next').fire('click');
+  assert.equal(status.textContent, 'Falha temporária na listagem.');
+  assert.equal(children[0].signal.aborted, false);
+
+  failPage = false;
+  await paginationButton(pager, 'next').fire('click');
+  assert.equal(paginationButton(pager, 2).getAttribute('aria-current'), 'page');
+  const secondCard = list.children[0];
+  assert.notEqual(secondCard, firstCard);
+  assert.equal(children[0].signal.aborted, true);
+  children[0].resolve({ files: [{ titulo: 'Resposta da primeira página' }] });
+  await firstLoad;
+  assert.equal(secondCard.children[3].hidden, true);
+  assert(!ui.all.some(node => node.textContent === 'Resposta da primeira página'));
+
+  const secondLoad = secondCard.children[2].fire('click');
+  assert(await until(() => children.length === 2));
+  ui.nodes.get('details-dialog').close();
+  assert.equal(children[1].signal.aborted, true);
+  children[1].resolve({ files: [{ titulo: 'Resposta após fechar os detalhes' }] });
+  await secondLoad;
+  assert(!ui.all.some(node => node.textContent === 'Resposta após fechar os detalhes'));
 });
 
 test('CONTRACTS-UI-06: HTTP 404 de empenhos e instrumentos de cobrança exibe abas vazias sem erro', async () => {

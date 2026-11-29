@@ -324,6 +324,7 @@ export function createDetailsPanel({
       page = 1,
       untilEmpty = false,
       controller = null,
+      cardsController = null,
       seq = 0;
     const showFields = (card, fields) => {
       const values = el('dl', undefined, 'related-values');
@@ -365,6 +366,10 @@ export function createDetailsPanel({
         loaded = true;
         page = result.page;
         untilEmpty ||= result.pagination_mode === 'until_empty';
+        // Os cartões continuam disponíveis até outra página ser confirmada.
+        cardsController?.abort();
+        cardsController = new AbortController();
+        const cardsSignal = AbortSignal.any([signal, cardsController.signal]);
         list.replaceChildren();
         for (const record of result.data) {
           const card = el('article', undefined, 'related-card');
@@ -403,10 +408,10 @@ export function createDetailsPanel({
                     return service.call(
                       'contractChild',
                       { document: detailIdentity(doc), resource, sequence: record.sequencial },
-                      { signal: requestSignal }
+                      { signal: cardsSignal }
                     );
-                  }, requestSignal);
-                  if (!current()) return;
+                  }, cardsSignal);
+                  if (cardsSignal.aborted) return;
                   extra.replaceChildren();
                   if (data.fields) appendFields(extra, data.fields);
                   if (data.files) {
@@ -426,7 +431,7 @@ export function createDetailsPanel({
                   fetched = true;
                   button.textContent = label;
                 } catch (error) {
-                  if (current() && error.name !== 'AbortError') {
+                  if (!cardsSignal.aborted && error.name !== 'AbortError') {
                     extra.replaceChildren(el('p', error.message, 'inline-error'));
                     failed = true;
                     button.textContent = 'Tentar novamente';

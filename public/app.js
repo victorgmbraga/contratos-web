@@ -747,19 +747,20 @@ export function createApplicationUI(
     if (!tableReady) return;
     try {
       const { query, selection } = readLocationState();
-      const changed =
+      const needsResults =
+        !!urlError ||
         !queryRequested ||
         writeQueryUrl('https://query.invalid/', query, state.schema) !==
           writeQueryUrl('https://query.invalid/', state.query, state.schema);
-      if (changed) applyQuery(query, { preserveDetails: true });
+      if (needsResults) applyQuery(query, { preserveDetails: true });
       let finishResults;
       const resultsReady = new Promise(resolve => {
         finishResults = resolve;
       });
       const detailRestore = details.restore(selection, resultsReady);
-      const results = changed ? loadPage(query.page, 'replace') : Promise.resolve();
+      const results = needsResults ? loadPage(query.page, 'replace') : Promise.resolve();
       results.then(finishResults, finishResults);
-      if (!changed) syncDetailUrl('replace');
+      if (!needsResults) syncDetailUrl('replace');
       await Promise.all([results, detailRestore]);
     } catch (error) {
       details.close(false);

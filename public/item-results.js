@@ -1,5 +1,5 @@
 import { isCnpj } from '../src/cnpj.js';
-import { date, quantity, formatCnpj } from './format.js';
+import { date, quantity, formatCnpj, fmtInt } from './format.js';
 
 // Resultado homologado dos itens de edital, exibido à parte do valor estimado: são conceitos
 // distintos (estimativa do órgão e valor adjudicado ao fornecedor) e nunca entram na mesma conta.
@@ -19,26 +19,22 @@ function scaled(value) {
     typeof value === 'string' || typeof value === 'number' ? String(value).match(/^(\d+)(?:\.(\d+))?$/) : null;
   return match ? { digits: BigInt(match[1] + (match[2] || '')), scale: (match[2] || '').length } : null;
 }
-/**
- * Diferença percentual do valor unitário homologado para o estimado, com uma casa decimal.
- * @returns {number | null} Negativa quando o homologado ficou abaixo do estimado.
- */
-export function priceDifference(homologated, estimated) {
+/** Comparação do valor unitário homologado com o estimado. */
+export function differenceText(homologated, estimated) {
   const a = scaled(homologated),
     b = scaled(estimated);
   if (!a || !b || b.digits === 0n) return null;
   const scale = Math.max(a.scale, b.scale),
     x = a.digits * 10n ** BigInt(scale - a.scale),
-    y = b.digits * 10n ** BigInt(scale - b.scale);
+    y = b.digits * 10n ** BigInt(scale - b.scale),
+    difference = x - y;
+  if (difference === 0n) return 'Igual ao estimado';
+  const direction = difference < 0n ? 'abaixo' : 'acima',
+    magnitude = difference < 0n ? -difference : difference;
   // Décimos de ponto percentual, arredondados para o mais próximo.
-  const tenths = ((x - y) * 2000n + (x >= y ? y : -y)) / (2n * y);
-  return Number(tenths) / 10;
-}
-export function differenceText(difference) {
-  if (difference === null) return null;
-  if (difference === 0) return 'Igual ao estimado';
-  const value = Math.abs(difference).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  return difference < 0 ? `${value}% abaixo do estimado` : `${value}% acima do estimado`;
+  const tenths = (magnitude * 2000n + y) / (2n * y);
+  const value = tenths === 0n ? 'Menos de 0,1' : `${fmtInt(tenths / 10n)},${tenths % 10n}`;
+  return `${value}% ${direction} do estimado`;
 }
 
 /** Fornecedor como exibido: CNPJ só de pessoa jurídica; o CPF de pessoa física não é mostrado. */
@@ -75,7 +71,7 @@ export function renderItemResults(el, results, estimated) {
         `Cancelado em ${date(result.data_cancelamento)}${result.motivo_cancelamento ? `: ${result.motivo_cancelamento}` : ''}`
       );
     if (notes.length) entry.append(el('p', notes.join(' · '), 'item-meta'));
-    const difference = differenceText(priceDifference(result.valor_unitario_homologado, estimated));
+    const difference = differenceText(result.valor_unitario_homologado, estimated);
     const values = el('dl', undefined, 'item-values item-result-values');
     for (const [label, value] of [
       ['Valor unitário homologado', price(result.valor_unitario_homologado)],

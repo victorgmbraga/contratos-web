@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { json, service } from './helpers.js';
 import { MAX_ITEM_RESULTS } from '../src/pncp-core.js';
-import { price, priceDifference, differenceText, supplierText, renderItemResults } from '../public/item-results.js';
+import { price, differenceText, supplierText, renderItemResults } from '../public/item-results.js';
 
 const purchase = { cnpj: '00394452000103', ano: '2026', sequencial: '21678' };
 const raw = body => new Response(body, { headers: { 'Content-Type': 'application/json' } });
@@ -74,15 +74,19 @@ test('RESULTS-04: preço, diferença para o estimado e fornecedor como exibidos'
   assert.equal(price('0.1234'), 'R$ 0,1234');
   assert.equal(price('12'), 'R$ 12,00');
   assert.equal(price(null), '—');
-  assert.equal(priceDifference('1000.0000', '1719.81'), -41.9);
-  assert.equal(priceDifference('1900.1234', '1719.81'), 10.5);
-  assert.equal(priceDifference('100', '100.00'), 0);
-  assert.equal(priceDifference('0.05', '0.1'), -50);
-  assert.equal(priceDifference('99.95', '100'), -0.1);
-  assert.equal(priceDifference('99.94', '100'), -0.1);
-  assert.equal(priceDifference('100.05', '100'), 0.1);
-  assert.equal(priceDifference('1', '3'), -66.7);
-  assert.equal(priceDifference('9007199254740993.5', '9007199254740993'), 0);
+  assert.equal(differenceText('1000.0000', '1719.81'), '41,9% abaixo do estimado');
+  assert.equal(differenceText('1900.1234', '1719.81'), '10,5% acima do estimado');
+  assert.equal(differenceText('100', '100.00'), 'Igual ao estimado');
+  assert.equal(differenceText('0.05', '0.1'), '50,0% abaixo do estimado');
+  assert.equal(differenceText('99.95', '100'), '0,1% abaixo do estimado');
+  assert.equal(differenceText('99.94', '100'), '0,1% abaixo do estimado');
+  assert.equal(differenceText('100.05', '100'), '0,1% acima do estimado');
+  assert.equal(differenceText('100.01', '100.00'), 'Menos de 0,1% acima do estimado');
+  assert.equal(differenceText('100.049', '100'), 'Menos de 0,1% acima do estimado');
+  assert.equal(differenceText('1', '3'), '66,7% abaixo do estimado');
+  assert.equal(differenceText('0', '3'), '100,0% abaixo do estimado');
+  assert.equal(differenceText('9007199254740993.5', '9007199254740993'), 'Menos de 0,1% acima do estimado');
+  assert.equal(differenceText('9007199254740993', '9007199254740993.5'), 'Menos de 0,1% abaixo do estimado');
   for (const [a, b] of [
     ['10', '0'],
     ['10', null],
@@ -90,11 +94,7 @@ test('RESULTS-04: preço, diferença para o estimado e fornecedor como exibidos'
     ['10', '-5'],
     ['10', 'abc']
   ])
-    assert.equal(priceDifference(a, b), null);
-  assert.equal(differenceText(-41.9), '41,9% abaixo do estimado');
-  assert.equal(differenceText(10), '10,0% acima do estimado');
-  assert.equal(differenceText(0), 'Igual ao estimado');
-  assert.equal(differenceText(null), null);
+    assert.equal(differenceText(a, b), null);
   assert.equal(
     supplierText({ fornecedor: 'A', tipo_pessoa: 'PJ', fornecedor_ni: '41358941000189' }),
     'A · CNPJ 41.358.941/0001-89'
@@ -112,4 +112,8 @@ test('RESULTS-04: preço, diferença para o estimado e fornecedor como exibidos'
   });
   const list = renderItemResults(el, [{ fornecedor: 'Empresa X', tipo_pessoa: 'PJ' }], null);
   assert(!list.children[0].children.some(child => /Cancelado/.test(child.textContent)));
+  const tinyDifference = renderItemResults(el, [{ valor_unitario_homologado: '99.99' }], '100.00');
+  const fields = tinyDifference.children[0].children.find(child => child.tag === 'dl').children;
+  const comparison = fields.find(field => field.children[0].textContent === 'Comparação com o estimado');
+  assert.equal(comparison.children[1].textContent, 'Menos de 0,1% abaixo do estimado');
 });
