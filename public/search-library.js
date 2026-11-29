@@ -86,22 +86,28 @@ export function createSavedSearches(getStorage = () => globalThis.localStorage) 
     entry.name.trim() &&
     entry.name.length <= MAX_NAME &&
     typeof entry.search === 'string' &&
-    entry.search.startsWith('?') &&
-    entry.search.length <= 4000;
+    entry.search.startsWith('?');
   function read() {
-    if (!storage) return;
+    if (!storage) return true;
+    let stored;
     try {
-      const raw = JSON.parse(storage.getItem(SAVED_SEARCHES_KEY) ?? '[]');
-      if (!Array.isArray(raw) || raw.length > MAX_SAVED_SEARCHES || !raw.every(valid)) throw new Error('Inválido');
-      entries = raw.map(({ name, search }) => ({ name, search }));
+      stored = storage.getItem(SAVED_SEARCHES_KEY);
+    } catch {
+      // Preserve a última leitura e impeça gravações a partir de uma lista desatualizada.
+      return false;
+    }
+    try {
+      const raw = JSON.parse(stored ?? '[]');
+      entries = Array.isArray(raw)
+        ? raw
+            .filter(valid)
+            .slice(0, MAX_SAVED_SEARCHES)
+            .map(({ name, search }) => ({ name, search }))
+        : [];
     } catch {
       entries = [];
-      try {
-        storage.removeItem(SAVED_SEARCHES_KEY);
-      } catch {
-        /* Falhas de armazenamento não bloqueiam a busca. */
-      }
     }
+    return true;
   }
   function write() {
     try {
@@ -123,13 +129,13 @@ export function createSavedSearches(getStorage = () => globalThis.localStorage) 
     save(name, search) {
       const entry = { name: String(name).trim().slice(0, MAX_NAME), search };
       if (!valid(entry)) return false;
-      read();
+      if (!read()) storage = undefined;
       entries = [entry, ...entries.filter(item => item.name !== entry.name)].slice(0, MAX_SAVED_SEARCHES);
       write();
       return true;
     },
     remove(name) {
-      read();
+      if (!read()) storage = undefined;
       entries = entries.filter(item => item.name !== name);
       write();
     }
@@ -231,7 +237,9 @@ export function initializeSearchLibrary({
       remove.addEventListener('click', () => {
         store.remove(entry.name);
         renderSaved();
-        status.textContent = `Busca “${entry.name}” removida.`;
+        status.textContent = store.persistent
+          ? `Busca “${entry.name}” removida.`
+          : `Busca “${entry.name}” removida apenas nesta sessão.`;
         name.focus();
       });
       const use = choice(entry.name, query ? describe(query) : 'Critérios indisponíveis', () => query);

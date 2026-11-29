@@ -90,7 +90,7 @@ test('SEARCH-LIBRARY-04: dados inválidos são descartados e armazenamento indis
     storage.setItem('outra-chave', 'preservar');
     storage.setItem(SAVED_SEARCHES_KEY, invalid);
     assert.deepEqual(createSavedSearches(() => storage).list(), []);
-    assert.equal(storage.getItem(SAVED_SEARCHES_KEY), null);
+    assert.equal(storage.getItem(SAVED_SEARCHES_KEY), invalid);
     assert.equal(storage.getItem('outra-chave'), 'preservar');
   }
   const blocked = createSavedSearches(() => {
@@ -113,6 +113,78 @@ test('SEARCH-LIBRARY-04: dados inválidos são descartados e armazenamento indis
     quota.list().map(entry => entry.name),
     ['B', 'A']
   );
+});
+
+test('SEARCH-LIBRARY-06: uma entrada inválida não descarta as buscas válidas', () => {
+  const storage = memoryStorage();
+  const valid = [
+    { name: 'Firewall', search: '?q=firewall' },
+    { name: 'Oracle', search: '?q=oracle' }
+  ];
+  const stored = JSON.stringify([valid[0], null, { name: 'Inválida', search: 'q=invalida' }, valid[1]]);
+  storage.setItem(SAVED_SEARCHES_KEY, stored);
+  const saved = createSavedSearches(() => storage);
+  assert.deepEqual(saved.list(), valid);
+  assert.equal(storage.getItem(SAVED_SEARCHES_KEY), stored);
+  assert.equal(saved.save('Microsoft', '?q=microsoft'), true);
+  assert.deepEqual(createSavedSearches(() => storage).list(), [
+    { name: 'Microsoft', search: '?q=microsoft' },
+    ...valid
+  ]);
+});
+
+test('SEARCH-LIBRARY-07: falhas de leitura preservam a última lista e impedem gravações às cegas', () => {
+  const storage = memoryStorage();
+  const { getItem } = storage;
+  const valid = [{ name: 'Firewall', search: '?q=firewall' }];
+  const stored = JSON.stringify(valid);
+  storage.setItem(SAVED_SEARCHES_KEY, stored);
+  let readFails = false;
+  storage.getItem = key => {
+    if (readFails) throw new Error('Falha temporária de leitura');
+    return getItem(key);
+  };
+  const saved = createSavedSearches(() => storage);
+  const removal = createSavedSearches(() => storage);
+  readFails = true;
+  assert.deepEqual(saved.list(), valid);
+  assert.equal(getItem(SAVED_SEARCHES_KEY), stored);
+  assert.equal(saved.save('Oracle', '?q=oracle'), true);
+  removal.remove('Firewall');
+  assert.equal(getItem(SAVED_SEARCHES_KEY), stored);
+  readFails = false;
+  assert.equal(saved.persistent, false);
+  assert.equal(removal.persistent, false);
+  assert.deepEqual(saved.list(), [{ name: 'Oracle', search: '?q=oracle' }, ...valid]);
+  assert.deepEqual(removal.list(), []);
+  assert.deepEqual(createSavedSearches(() => storage).list(), valid);
+});
+
+test('SEARCH-LIBRARY-08: uma falha de leitura sem alterações permite recuperar as buscas na mesma sessão', () => {
+  const storage = memoryStorage();
+  const { getItem } = storage;
+  const entry = { name: 'Firewall', search: '?q=firewall' };
+  storage.setItem(SAVED_SEARCHES_KEY, JSON.stringify([entry]));
+  storage.getItem = () => {
+    throw new Error('Falha temporária de leitura');
+  };
+  const saved = createSavedSearches(() => storage);
+  assert.deepEqual(saved.list(), []);
+  storage.getItem = getItem;
+  assert.deepEqual(saved.list(), [entry]);
+  assert.equal(saved.persistent, true);
+});
+
+test('SEARCH-LIBRARY-09: a consulta de 1000 caracteres acentuados persiste inteira', () => {
+  const q = 'á'.repeat(MAX_QUERY_TEXT);
+  const query = readSearch('?' + new URLSearchParams({ q }), definition, 100);
+  const search = querySearch(query, definition);
+  assert(search.length > 4000);
+  const storage = memoryStorage();
+  const saved = createSavedSearches(() => storage);
+  assert.equal(saved.save('Busca acentuada', search), true);
+  const [entry] = createSavedSearches(() => storage).list();
+  assert.deepEqual(readSearch(entry.search, definition, 100), query);
 });
 
 test('SEARCH-LIBRARY-05: as buscas prontas vêm de um arquivo à parte, validado ao carregar', async () => {

@@ -119,8 +119,10 @@ await check('Operadores de busca (E, OR, NOT, aspas)', async () => {
 
 await check(`Busca textual com ${fmt(MAX_QUERY_TEXT)} caracteres`, async () => {
   let q = 'microsoft';
-  for (let i = 0; q.length < MAX_QUERY_TEXT - 12; i++) q += ` OR termo${i}`;
-  return `${fmt(await total('edital', q.slice(0, MAX_QUERY_TEXT)))} documentos`;
+  for (let i = 0; q.length < MAX_QUERY_TEXT; i++) q += ` OR termo${i}`;
+  q = q.slice(0, MAX_QUERY_TEXT);
+  expect(q.length === MAX_QUERY_TEXT, `a consulta tem ${q.length} caracteres`);
+  return `${fmt(await total('edital', q))} documentos`;
 });
 
 await check('Buscas prontas abaixo da janela de 10.000 resultados', async () => {
@@ -238,7 +240,11 @@ await check('Recursos relacionados de documentos de referência', async () => {
     Array.isArray(historicoContrato.data) && historicoContrato.data.length > 0,
     'contrato de referência sem histórico'
   );
-  return `edital: ${arquivos.total_items} arquivo(s), ${historicoEdital.total_items} histórico; contrato: ${historicoContrato.total_items} histórico`;
+  const count = ({ total }) => {
+    expect(total === null || Number.isInteger(total), 'listagem relacionada sem total válido');
+    return total === null ? 'total nulo' : `total ${fmt(total)}`;
+  };
+  return `edital: arquivos (${count(arquivos)}), histórico (${count(historicoEdital)}); contrato: histórico (${count(historicoContrato)})`;
 });
 
 await runtime.close();
