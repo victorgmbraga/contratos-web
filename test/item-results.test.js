@@ -44,6 +44,7 @@ test('RESULTS-02: item sem resultado (204) é lista vazia; formatos inesperados 
   const empty = service([], { handler: () => new Response(null, { status: 204 }) });
   assert.deepEqual((await empty.service.itemResults(purchase, 1)).data, []);
   for (const body of [
+    null,
     {},
     [1],
     [[]],

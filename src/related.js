@@ -1,5 +1,12 @@
-import { isCnpj } from './cnpj.js';
-import { scalarText, decimalText, safeFileLink, isPlainObject } from './adapter.js';
+import {
+  scalarText,
+  decimalText,
+  safeFileLink,
+  isPlainObject,
+  controlDocument,
+  documentPortalLink,
+  validDocumentIdentity
+} from './adapter.js';
 import { assert } from './errors.js';
 
 export const relatedResources = ['arquivos', 'atas', 'contratos', 'historico'];
@@ -14,15 +21,26 @@ const text = (record, field) => {
   return scalarText(record[field]);
 };
 const positive = value => /^\d+$/.test(value || '') && BigInt(value) > 0n;
-function portalLink(kind, cnpj, year, sequence, purchaseSequence = null) {
-  if (
-    !isCnpj(cnpj) ||
-    !/^\d{4}$/.test(year || '') ||
-    !positive(sequence) ||
-    (kind === 'atas' && !positive(purchaseSequence))
-  )
-    return null;
-  return `https://pncp.gov.br/app/${kind}/${cnpj}/${year}/${kind === 'atas' ? `${BigInt(purchaseSequence)}/` : ''}${BigInt(sequence)}`;
+const unpad = sequence => sequence?.replace(/^0+(?=\d)/, '');
+function checkHistoryParent(record, document) {
+  const prefix = document.type === 'contrato' ? 'contrato' : 'compra',
+    ata = document.type === 'ata';
+  const fields = [
+    [prefix + 'OrgaoCnpj', document.cnpj],
+    [prefix + 'Ano', document.ano],
+    [prefix + 'Sequencial', ata ? document.sequencial_compra : document.sequencial]
+  ];
+  if (ata) fields.push(['ataSequencial', document.sequencial]);
+  for (const [field, expected] of fields) {
+    const value = text(record, field);
+    assert(
+      value === null || (field.endsWith('Sequencial') ? unpad(value) === unpad(expected) : value === expected),
+      'INVALID_UPSTREAM',
+      'Histórico PNCP retornou um evento de outro documento.',
+      502,
+      { field }
+    );
+  }
 }
 export function projectRelated(resource, record, purchase) {
   if (resource === 'arquivos') {
@@ -35,7 +53,8 @@ export function projectRelated(resource, record, purchase) {
       sequencialDocumento: positive(sequence) ? sequence : undefined
     };
   }
-  if (resource === 'historico')
+  if (resource === 'historico') {
+    checkHistoryParent(record, purchase);
     return {
       evento:
         [text(record, 'tipoLogManutencaoNome'), text(record, 'categoriaLogManutencaoNome')]
@@ -48,29 +67,44 @@ export function projectRelated(resource, record, purchase) {
       data_evento: text(record, 'logManutencaoDataInclusao'),
       justificativa: text(record, 'justificativa')?.trim() || 'Exigência Legal'
     };
+  }
   const ata = resource === 'atas',
     control = text(record, 'numeroControlePNCP'),
+    controlIdentity = controlDocument(control),
     entity = record.orgaoEntidade,
     unit = record.unidadeOrgao ?? record.unidade;
-  const year = ata ? control?.match(/\/(\d{4})(?:-\d+)?$/)?.[1] : text(record, 'anoContrato');
-  const sequence = text(record, ata ? 'sequencialAta' : 'sequencialContrato');
   assert(entity == null || isPlainObject(entity), 'INVALID_UPSTREAM', 'Órgão do registro inválido.', 502);
   assert(unit == null || isPlainObject(unit), 'INVALID_UPSTREAM', 'Unidade do registro inválida.', 502);
-  const cnpj = ata ? purchase.cnpj : text(entity || {}, 'cnpj');
+  const entityCnpj = text(entity || {}, 'cnpj'),
+    year = text(record, ata ? 'anoAta' : 'anoContrato');
+  const identity = {
+    type: ata ? 'ata' : 'contrato',
+    cnpj: ata ? purchase.cnpj : entityCnpj,
+    ano: ata ? controlIdentity?.ano : year,
+    sequencial: unpad(text(record, ata ? 'sequencialAta' : 'sequencialContrato')),
+    sequencial_compra: ata ? unpad(purchase.sequencial) : null
+  };
+  assert(
+    !controlIdentity ||
+      Object.entries(identity).every(([field, value]) => value == null || controlIdentity[field] === value),
+    'INVALID_UPSTREAM',
+    'Número de controle PNCP divergente dos identificadores do registro vinculado.',
+    502
+  );
   return {
     numero: text(record, ata ? 'numeroAtaRegistroPreco' : 'numeroContratoEmpenho'),
-    ano: text(record, ata ? 'anoAta' : 'anoContrato'),
+    ano: year,
     numero_controle_pncp: control,
     data_assinatura: text(record, 'dataAssinatura'),
     vigencia_inicio: text(record, 'dataVigenciaInicio'),
     vigencia_fim: text(record, 'dataVigenciaFim'),
-    orgao_cnpj: text(entity || {}, 'cnpj'),
+    orgao_cnpj: entityCnpj,
     orgao_nome: text(entity || {}, 'razaoSocial'),
     unidade_codigo: text(unit || {}, 'codigoUnidade') ?? text(unit || {}, 'codigo'),
     unidade_nome: text(unit || {}, 'nomeUnidade') ?? text(unit || {}, 'nome'),
     ...(ata
       ? { data_cancelamento: text(record, 'dataCancelamento') }
       : { valor_global: decimalText(record.valorGlobal), fornecedor_nome: text(record, 'nomeRazaoSocialFornecedor') }),
-    url: portalLink(resource, cnpj, year, sequence, purchase.sequencial)
+    url: validDocumentIdentity(identity) ? documentPortalLink(identity) : null
   };
 }

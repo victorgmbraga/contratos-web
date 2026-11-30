@@ -27,18 +27,21 @@ const exportJson = result => JSON.parse(Buffer.concat(result.chunks.map(chunk =>
 const run = (service, extra, signal = new AbortController().signal, options = {}) =>
   fullExport(service, query(extra), signal, 'r', options);
 
-test('exportação recusa edital com controle de outro documento antes de consultar detalhes e itens', async () => {
-  const { service, requests } = demoService({
-    fail: url =>
-      url.pathname === '/api/search'
-        ? Response.json({ items: [{ ...demoDocuments[0], numero_sequencial: '2' }], total: 1 })
-        : null
-  });
-  await assert.rejects(run(service), { code: 'INVALID_UPSTREAM' });
-  assert.deepEqual(
-    requests.map(url => url.pathname),
-    ['/api/search']
-  );
+test('exportação recusa identificadores conflitantes mesmo sem sequencial indexado', async () => {
+  for (const fields of [
+    { numero_sequencial: '2' },
+    { numero_sequencial: null, item_url: '/compras/00000000000000/2026/2' }
+  ]) {
+    const { service, requests } = demoService({
+      fail: url =>
+        url.pathname === '/api/search' ? Response.json({ items: [{ ...demoDocuments[0], ...fields }], total: 1 }) : null
+    });
+    await assert.rejects(run(service), { code: 'INVALID_UPSTREAM' });
+    assert.deepEqual(
+      requests.map(url => url.pathname),
+      ['/api/search']
+    );
+  }
 });
 
 test('FULL-01: JSON traz um registro por documento com itens, resultados, listagens e links dos arquivos', async () => {
@@ -134,6 +137,32 @@ test('FULL-04: falha de uma listagem fica registrada no documento sem interrompe
   }
   assert(json.documentos.some(doc => doc.arquivos.length === 12));
   assert.equal(result.metadata.errors, json.documentos.length);
+});
+
+test('Exportação registra histórico de outro contrato e JSON nulo como erros das seções afetadas', async () => {
+  const { service } = demoService({
+    fail: url => {
+      const path = url.pathname;
+      if (path === '/api/search') return Response.json({ items: [demoContracts[0]], total: 1 });
+      if (path.endsWith('/historico/quantidade')) return Response.json(1);
+      if (path.endsWith('/historico')) return Response.json([{ contratoSequencial: 2 }]);
+      if (path.endsWith('/instrumentocobranca') || path.endsWith('/termos/1/arquivos')) return Response.json(null);
+      return null;
+    }
+  });
+  const [entry] = exportJson(await run(service, { document_type: 'contrato' })).documentos;
+  assert.equal(entry.listagens.historico, undefined);
+  assert.equal(entry.listagens.instrumentocobranca, undefined);
+  assert.equal(entry.listagens.termos[0].arquivos, undefined);
+  assert(entry.listagens.arquivos.length > 0);
+  assert.deepEqual(
+    entry.erros.map(({ secao, codigo }) => [secao, codigo]),
+    [
+      ['instrumentocobranca', 'INVALID_UPSTREAM'],
+      ['termos/1', 'INVALID_UPSTREAM'],
+      ['historico', 'INVALID_UPSTREAM']
+    ]
+  );
 });
 
 test('FULL-05: cancelamento interrompe a coleta sem devolver o JSON', async () => {

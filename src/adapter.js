@@ -160,20 +160,18 @@ function indexedDocumentIdentity(raw, url) {
     type === 'ata'
       ? { type, ...purchase, sequencial_compra: scalarText(raw.numero_sequencial_compra_ata) }
       : { type, ...purchase };
-  if (!validDocumentIdentity(document)) return null;
   const control = controlDocument(raw.numero_controle_pncp);
   const route = url.match(
     /^(https:\/\/pncp\.gov\.br\/app\/(?:editais|atas|contratos)\/[A-Z0-9]{12}\d{2}\/(\d{4}))((?:\/\d+){1,2})\/?(?=[?#]|$)/
   );
+  const controlUrl = control && documentPortalLink(control);
+  const routeUrl = route && route[1] + route[3].replace(/\/0+(?=\d)/g, '/');
+  if (controlUrl && routeUrl && controlUrl !== routeUrl) return conflictingIdentity;
+  if (!validDocumentIdentity(document)) return null;
   // O ano indexado da ata pode diferir do ano da compra usado na rota.
   if (type === 'ata') document.ano = route?.[2] ?? control?.ano ?? document.ano;
-  const expected = documentPortalLink(document);
-  if (
-    (control && documentPortalLink(control) !== expected) ||
-    (route && route[1] + route[3].replace(/\/0+(?=\d)/g, '/') !== expected)
-  )
-    return conflictingIdentity;
-  return document;
+  const indexed = controlUrl ?? routeUrl;
+  return !indexed || indexed === documentPortalLink(document) ? document : conflictingIdentity;
 }
 export function documentIdentity(raw, url = safeLink(raw.item_url, true)) {
   const document = indexedDocumentIdentity(raw, url);

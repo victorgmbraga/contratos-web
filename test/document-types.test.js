@@ -9,6 +9,9 @@ import { PncpClient } from '../src/pncp-core.js';
 import { QueryService } from '../src/query-core.js';
 import { demoFetch, demoAtas, demoContracts } from './demo-fixtures.js';
 import { config, query, json, service, document } from './helpers.js';
+import ataHistory from './fixtures/pncp-live/ata-historico.json' with { type: 'json' };
+import contractHistory from './fixtures/pncp-live/contrato-historico.json' with { type: 'json' };
+import editalHistory from './fixtures/pncp-live/edital-historico.json' with { type: 'json' };
 
 const ata = { type: 'ata', cnpj: '01234567000189', ano: '2025', sequencial_compra: '57', sequencial: '9' },
   contract = { type: 'contrato', cnpj: ata.cnpj, ano: '2026', sequencial: '44' };
@@ -463,6 +466,17 @@ test('instrumentos de cobrança permitem refazer a consulta quando uma página d
   assert.equal(f.requests.length, 2);
 });
 
+test('JSON nulo em instrumentos gera erro e a próxima consulta volta ao PNCP', async () => {
+  let payload = null;
+  const f = fixture(() => json(payload));
+  const load = () => f.service.documentRelated(contract, 'instrumentocobranca', 1, 10);
+  await assert.rejects(load(), { code: 'INVALID_UPSTREAM', status: 502 });
+  payload = [{ sequencialInstrumentoCobranca: 7 }];
+  assert.equal((await load()).data[0].sequencial, '7');
+  assert.equal((await load()).data[0].sequencial, '7');
+  assert.equal(f.requests.length, 2);
+});
+
 test('DOCUMENTS-08: vazios, falhas, formato e contagens não são confundidos', async () => {
   const noContent = fixture(u => (u.pathname.endsWith('/quantidade') ? json(0) : new Response(null, { status: 204 })));
   for (const [d, resources] of [
@@ -570,6 +584,12 @@ test('DOCUMENTS-09: detalhes dos filhos e arquivos de termos usam o sequencial c
     [contract, 'termos', '../1']
   ])
     await assert.rejects(f.service.contractChild(d, res, seq), e => e.code === 'NOT_FOUND');
+});
+
+test('Arquivos de termos aceitam HTTP 204 e rejeitam JSON nulo', async () => {
+  const load = f => f.service.contractChild(contract, 'termos', '1');
+  await assert.rejects(load(fixture(() => json(null))), { code: 'INVALID_UPSTREAM', status: 502 });
+  assert.deepEqual((await load(fixture(() => new Response(null, { status: 204 })))).files, []);
 });
 
 test('detalhes de empenhos e instrumentos rejeitam sequenciais retornados incompatíveis', async () => {
@@ -902,6 +922,42 @@ test('DOCUMENTS-20: histórico extenso de ata mantém o total e permite navegar 
     f.service.documentRelated(document, 'historico', 6238, 10),
     error => error.code === 'PAGE_OUT_OF_RANGE' && error.details.last_page === 6237
   );
+});
+
+test('Histórico confere componentes do pai fornecidos pelo PNCP e mantém eventos com dados opcionais ausentes', async () => {
+  for (const [parent, [event], fields] of [
+    [
+      { type: 'edital', cnpj: '00394452000103', ano: '2026', sequencial: '0021678' },
+      editalHistory,
+      ['compraOrgaoCnpj', 'compraAno', 'compraSequencial']
+    ],
+    [
+      { type: 'ata', cnpj: '00509968000148', ano: '2025', sequencial_compra: '00402', sequencial: '001' },
+      ataHistory,
+      ['compraOrgaoCnpj', 'compraAno', 'compraSequencial', 'ataSequencial']
+    ],
+    [
+      { type: 'contrato', cnpj: '87711503000153', ano: '2025', sequencial: '00050' },
+      contractHistory,
+      ['contratoOrgaoCnpj', 'contratoAno', 'contratoSequencial']
+    ]
+  ]) {
+    let record = event;
+    const f = fixture(url =>
+      json(
+        url.pathname.endsWith('/quantidade') ? 2 : [record, { [fields[0]]: null, tipoLogManutencaoNome: 'Inclusão' }]
+      )
+    );
+    const load = () => f.service.documentRelated(parent, 'historico', 1, 10);
+    assert.deepEqual(
+      (await load()).data.map(row => row.evento),
+      [`${event.tipoLogManutencaoNome} - ${event.categoriaLogManutencaoNome}`, 'Inclusão']
+    );
+    for (const [index, field] of fields.entries()) {
+      record = { ...event, [field]: ['00000000000000', 1999, 99, 99][index] };
+      await assert.rejects(load(), { code: 'INVALID_UPSTREAM', status: 502, details: { field } });
+    }
+  }
 });
 
 test('DOCUMENTS-22: detalhes indexados preservam todos os campos não vazios, inclusive extras', () => {

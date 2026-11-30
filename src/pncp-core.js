@@ -324,6 +324,7 @@ export class PncpClient {
             fail('INVALID_UPSTREAM', 'PNCP retornou JSON inválido.', 502);
           }
           op.check();
+          assert(result !== null, 'INVALID_UPSTREAM', 'PNCP retornou JSON nulo.', 502);
           return result;
         }
       } catch (error) {

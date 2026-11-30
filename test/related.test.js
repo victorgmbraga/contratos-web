@@ -176,8 +176,35 @@ test('RELATED-07: número de controle real de ata usa o ano da compra e preserva
   const result = await f.service.related(purchase, 'atas', 2, 10);
   assert.equal(result.data.length, 1);
   assert.equal(result.has_more, false);
+  assert.equal(result.data[0].ano, '2026');
   assert.equal(result.data[0].url, 'https://pncp.gov.br/app/atas/00000000000000/2025/1/10');
   assert.equal(result.pagination_source, 'pncp');
+});
+
+test('Listagens vinculadas rejeitam controles divergentes dos identificadores de atas ou contratos', async () => {
+  const ata = {
+      numeroControlePNCP: '00000000000000-1-000001/2025-000010',
+      anoAta: 2026,
+      sequencialAta: 10
+    },
+    contrato = {
+      numeroControlePNCP: '01234567000189-2-000007/2025',
+      orgaoEntidade: { cnpj: '01234567000189' },
+      anoContrato: 2025,
+      sequencialContrato: 7
+    };
+  for (const [resource, record] of [
+    ['atas', { ...ata, sequencialAta: 11 }],
+    ['atas', { ...ata, numeroControlePNCP: '00000000000000-1-000002/2025-000010' }],
+    ['atas', { ...ata, numeroControlePNCP: '01234567000189-1-000001/2025-000010', sequencialAta: null }],
+    ['atas', { ...ata, numeroControlePNCP: '00000000000000-2-000010/2025' }],
+    ['contratos', { ...contrato, sequencialContrato: 8 }],
+    ['contratos', { ...contrato, anoContrato: 2026 }],
+    ['contratos', { ...contrato, orgaoEntidade: { cnpj: '00000000000000' } }]
+  ]) {
+    const f = fixture(() => Response.json({ data: [record], totalRegistros: 1 }));
+    await assert.rejects(f.service.related(purchase, resource, 1, 10), { code: 'INVALID_UPSTREAM', status: 502 });
+  }
 });
 
 test('RELATED-09: portalLink normaliza zeros à esquerda e relatedPage respeita PNCP_MAX_DETAIL_ITEMS', async () => {

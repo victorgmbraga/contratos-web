@@ -96,3 +96,38 @@ test('Busca conserva a página com identidade conflitante e CSV mantém validaç
     message: /Campo monetário/
   });
 });
+
+test('Busca e CSV detectam divergência entre controle e URL mesmo sem o sequencial indexado', async () => {
+  const incomplete = document(1, {
+    numero_sequencial: null,
+    numero_controle_pncp: '00000000000000-1-000001/2026',
+    link_sistema_origem: 'https://example.test/edital/1'
+  });
+  const s = service([
+    { ...incomplete, item_url: '/compras/00000000000000/2026/0002' },
+    {
+      ...incomplete,
+      id: '3',
+      numero_controle_pncp: '00000000000000-1-000003/2026',
+      item_url: '/compras/00000000000000/2026/0003/'
+    }
+  ]).service;
+  const result = await s.execute(query());
+  assert.equal(result.total, 2);
+  assert.deepEqual(
+    result.warnings.map(warning => warning.code),
+    ['IDENTITY_CONFLICT']
+  );
+  const [conflict, consistent] = result.data;
+  assert.equal(conflict.objeto_compra, 'Objeto 1');
+  assert.equal(conflict._identity_conflict, true);
+  assert.equal(conflict._document, null);
+  assert.equal(conflict._purchase, null);
+  assert.equal(conflict.url_pncp, null);
+  assert.equal(conflict.link_sistema_origem, null);
+  assert.equal(consistent._identity_conflict, undefined);
+  assert.equal(consistent._document, null);
+  assert.equal(consistent.url_pncp, 'https://pncp.gov.br/app/editais/00000000000000/2026/0003/');
+  for (const scope of ['page', 'all'])
+    await assert.rejects(s.export(query(), undefined, undefined, { scope }), { code: 'INVALID_UPSTREAM' });
+});
