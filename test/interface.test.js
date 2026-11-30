@@ -4248,3 +4248,88 @@ test('UI-FIX-01: remoção de chip desabilitado em amparos_legais e fallback de 
   assert.equal(byLabel('CPF/CNPJ do fornecedor').children[1].textContent, '01.234.567/0001-89');
   assert.equal(byLabel('Fornecedor').children[1].textContent, 'Fornecedor sintético A');
 });
+
+test('FILTERS-UI: percentual colado com ponto decimal é recusado até ser corrigido', async () => {
+  const ui = await interfaceFixture();
+  await ui.nodes.get('filters-button').fire('click');
+  const name = 'resultado_percentual_desconto_min',
+    input = ui.field(name),
+    error = ui.nodes.get(`filter-error-${name}`),
+    requests = ui.requests.length;
+
+  input.value = '0.5%';
+  await input.fire('input');
+  await input.fire('blur');
+  assert.equal(input.value, '0.5%');
+  assert.equal(input.getAttribute('aria-invalid'), 'true');
+  assert.equal(error.hidden, false);
+  assert.match(error.textContent, /5,25%/);
+  await ui.nodes.get('apply-filters').fire('click');
+  assert.equal(ui.requests.length, requests);
+  assert.equal(ui.nodes.get('filters-dialog').open, true);
+
+  input.value = '0,50%';
+  await input.fire('input');
+  await input.fire('blur');
+  assert.equal(input.value, '0,5%');
+  assert.equal(error.hidden, true);
+  await ui.nodes.get('apply-filters').fire('click');
+  assert.equal(ui.requests.at(-1).pncp_filters[name], '0.50');
+});
+
+test('FILTER-LABELS-UI: cancela rótulos pendentes quando muda o termo no mesmo tipo documental', async () => {
+  const empty = service([]).service,
+    lookups = [],
+    newSearch = Promise.withResolvers();
+  const ui = await interfaceFixture({
+    deferTableReady: true,
+    href: 'https://example.test/?q=antigo&orgaos=90939&unidades=90939',
+    queryHandler: async (query, { signal }) => {
+      if (query.q === 'novo') return newSearch.promise;
+      if (query.q) return empty.execute(query);
+      const response = Promise.withResolvers();
+      lookups.push({ field: Object.keys(query.pncp_filters)[0], signal, response });
+      return response.promise;
+    }
+  });
+  const chips = ui.nodes.get('native-chips');
+  const chipText = () => chips.children.map(node => node.textContent).join(' ');
+  const names = (orgao, unidade) => ({
+    data: [{ orgao_id: '90939', orgao_nome: orgao, unidade_id: '90939', unidade_orgao_nome_unidade: unidade }]
+  });
+
+  assert(await until(() => lookups.length === 1), 'A hidratação inicia a consulta de órgão');
+  await ui.startTable();
+  await ui.nodes.get('refresh-button').fire('click');
+  assert.equal(lookups.length, 1, 'Hidratação, resultado e atualização compartilham a consulta em andamento');
+  const old = lookups[0];
+  assert.equal(old.field, 'orgaos');
+  assert.equal(old.signal?.aborted, false);
+
+  ui.nodes.get('search').value = 'novo';
+  const searching = ui.nodes.get('search-form').fire('submit');
+  await settle();
+  assert.equal(old.signal.aborted, true, 'A consulta auxiliar é cancelada antes de o novo resultado chegar');
+
+  newSearch.resolve(await empty.execute(ui.state()));
+  await searching;
+  assert.equal(lookups.length, 2, 'O mesmo ID pode iniciar uma consulta para os critérios novos');
+  const current = lookups[1];
+  assert.equal(current.field, 'orgaos');
+  assert.equal(current.signal.aborted, false);
+
+  old.response.resolve(names('Órgão anterior', 'Unidade anterior'));
+  await settle();
+  assert.equal(lookups.length, 2, 'A resolução cancelada não inicia a consulta seguinte');
+  assert.doesNotMatch(chipText(), /anterior/);
+  await ui.nodes.get('refresh-button').fire('click');
+  assert.equal(lookups.length, 2, 'A resposta anterior não remove a consulta atual da deduplicação');
+
+  current.response.resolve(names('Órgão atual', 'Unidade atual'));
+  assert(await until(() => lookups.length === 3), 'A resolução atual também busca o nome da unidade');
+  assert.equal(lookups[2].field, 'unidades');
+  lookups[2].response.resolve(names('Órgão atual', 'Unidade atual'));
+  assert(await until(() => chipText().includes('Unidade atual')));
+  assert.match(chipText(), /Órgão atual/);
+  assert.doesNotMatch(chipText(), /anterior/);
+});

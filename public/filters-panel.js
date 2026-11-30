@@ -36,9 +36,12 @@ export function createFiltersPanel({
       id
     );
   }
-  const pendingLabels = new Map();
-  async function resolveLabels(query, rows = []) {
+  const pendingLabels = new WeakMap();
+  async function resolveLabels(query, signal, rows = []) {
+    if (signal.aborted) return;
     const type = query.document_type;
+    if (!pendingLabels.has(signal)) pendingLabels.set(signal, new Map());
+    const pending = pendingLabels.get(signal);
     // Municípios usam o código IBGE: o rótulo vem da relação local, sem consultar o PNCP.
     if (municipalities && MUNICIPALITY_FIELDS.some(field => query.pncp_filters[field]?.length))
       await municipalities.load().catch(() => {});
@@ -47,28 +50,32 @@ export function createFiltersPanel({
       ['unidades', 'unidade_id', 'unidade_orgao_nome_unidade']
     ]) {
       for (const id of query.pncp_filters[field] || []) {
-        if (state.query.document_type !== type) return;
+        if (signal.aborted) return;
         if (optionLabel(field, id, type) !== id) continue;
         const key = labelKey(type, field, id);
-        if (!pendingLabels.has(key)) {
+        if (!pending.has(key)) {
           const task = (async () => {
             let row = rows.find(row => row[idField] === id && row[nameField]);
             if (!row) {
-              const result = await service.call('execute', {
-                query: {
-                  api_version: '2.0',
-                  document_type: type,
-                  q: '',
-                  status: 'todos',
-                  pncp_filters: { [field]: [id] },
-                  order: '-data',
-                  page: 1,
-                  size: 10
-                }
-              });
+              const result = await service.call(
+                'execute',
+                {
+                  query: {
+                    api_version: '2.0',
+                    document_type: type,
+                    q: '',
+                    status: 'todos',
+                    pncp_filters: { [field]: [id] },
+                    order: '-data',
+                    page: 1,
+                    size: 10
+                  }
+                },
+                { signal }
+              );
               row = result.data.find(row => row[idField] === id && row[nameField]);
             }
-            if (!row) return;
+            if (signal.aborted || !row) return;
             selectedLabels.set(key, row[nameField]);
             const editor = filterFields.get(field);
             if (editor && currentEditor(editor) && editor.draft.document_type === type) {
@@ -81,10 +88,10 @@ export function createFiltersPanel({
             .catch(() => {
               /* Preserva o ID e permite tentar novamente ao atualizar. */
             })
-            .finally(() => pendingLabels.delete(key));
-          pendingLabels.set(key, task);
+            .finally(() => pending.delete(key));
+          pending.set(key, task);
         }
-        await pendingLabels.get(key);
+        await pending.get(key);
       }
     }
   }

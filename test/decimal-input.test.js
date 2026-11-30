@@ -35,11 +35,22 @@ test('DECIMAL-INPUT-02: vírgula decimal e ponto de milhar viram o decimal canô
 });
 
 test('DECIMAL-INPUT-03: digitação aceita só os caracteres do tipo', () => {
-  assert.equal(sanitizeDecimalInput('percent', 'a5.2,5x%'), '52,5%');
-  assert.equal(sanitizeDecimalInput('percent', '%%10,,5'), '10,5%');
+  assert.equal(sanitizeDecimalInput('percent', 'abc12,5x%'), '12,5%');
   assert.equal(sanitizeDecimalInput('quantity', '1.500,5,0 un'), '1.500,50');
   assert.equal(sanitizeDecimalInput('money', 'R$ 1.000,50'), 'R$ 1.000,50');
   assert.equal(sanitizeDecimalInput('money', 'US$ 10'), '10');
+});
+
+test('DECIMAL-INPUT: preserva a pontuação do percentual até a validação', () => {
+  for (const text of ['0.5%', '5.2,5%', '10,,5%', '5%25']) {
+    const sanitized = sanitizeDecimalInput('percent', text);
+    assert.equal(sanitized, text);
+    assert.ok(parseDecimalInput('percent', sanitized).error, text);
+  }
+  for (const value of ['0.5', '1500.25']) {
+    const text = formatDecimalInput('percent', value);
+    assert.deepEqual(parseDecimalInput('percent', sanitizeDecimalInput('percent', text)), { value });
+  }
 });
 
 test('DECIMAL-INPUT-04: decimal da API exibido no padrão brasileiro', () => {

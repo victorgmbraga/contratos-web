@@ -17,21 +17,18 @@ const messages = {
 };
 
 /**
- * Remove o que o tipo do campo não aceita enquanto o usuário digita.
- * Valores: dígitos, pontos, uma vírgula e o prefixo R$. Percentuais: dígitos, uma vírgula e % no fim.
- * Quantidades: dígitos, pontos e uma vírgula.
+ * Limpa a digitação e preserva os separadores do percentual para validar o formato.
  * @param {'money' | 'percent' | 'quantity'} kind
  * @param {string} text
  */
 export function sanitizeDecimalInput(kind, text) {
   const raw = String(text ?? '');
   if (/[-−()]/.test(raw)) return raw;
-  const allowed = kind === 'percent' ? /[^\d,]/g : /[^\d.,]/g;
-  let body = raw.replace(allowed, '');
+  if (kind === 'percent') return raw.replace(/[^\d.,%\s]/g, '');
+  let body = raw.replace(/[^\d.,]/g, '');
   const comma = body.indexOf(',');
   if (comma >= 0) body = body.slice(0, comma + 1) + body.slice(comma + 1).replace(/[,.]/g, '');
   if (kind === 'money') return /^\s*R\$/.test(raw) && body ? `R$ ${body}` : body;
-  if (kind === 'percent') return raw.includes('%') && body ? `${body}%` : body;
   return body;
 }
 

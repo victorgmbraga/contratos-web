@@ -94,6 +94,7 @@ export function createApplicationUI(
     exportFull = false,
     searchFocusReturn = false,
     hydrateAbort = null,
+    labelCriteria = null,
     lastWidth = window.innerWidth;
   const toolbarButtonIds = [
     'theme-button',
@@ -139,6 +140,14 @@ export function createApplicationUI(
   });
   function resultCacheKey(query) {
     return writeQueryUrl('https://cache.invalid/', query, state.schema);
+  }
+  function labelSignal(query) {
+    const key = resultCacheKey({ ...query, page: 1 });
+    if (labelCriteria?.key !== key || labelCriteria.controller.signal.aborted) {
+      labelCriteria?.controller.abort();
+      labelCriteria = { key, controller: new AbortController() };
+    }
+    return labelCriteria.controller.signal;
   }
   function pruneResultCache() {
     const now = Date.now();
@@ -195,6 +204,8 @@ export function createApplicationUI(
     return { query: readQueryUrl(href.href, state.schema, TABLE_PAGE_SIZE), selection };
   }
   function invalidQueryUrl(error) {
+    hydrateAbort?.abort();
+    labelCriteria?.controller.abort();
     urlError = error;
     status('error');
     $('retry-button').hidden = true;
@@ -464,8 +475,10 @@ export function createApplicationUI(
       }
     }
     if (signal.aborted) return;
-    await filters.resolveLabels(state.query);
-    if (!signal.aborted && state.query?.document_type === type) updateFilterChips();
+    const query = state.query;
+    const labels = labelSignal(query);
+    await filters.resolveLabels(query, labels);
+    if (!signal.aborted && !labels.aborted) updateFilterChips();
   }
   function renderCard(doc) {
     const content = el('div'),
@@ -544,12 +557,12 @@ export function createApplicationUI(
     actions.append(refresh);
     state.placeholder.append(actions);
   }
-  /** @param {SearchResult} result @param {SearchQuery} query */
-  function renderResult(result, query) {
+  /** @param {SearchResult} result @param {SearchQuery} query @param {AbortSignal} labels */
+  function renderResult(result, query, labels) {
     state.lastQuery = clone(query);
     state.lastResult = result;
-    void filters.resolveLabels(query, result.data).then(() => {
-      if (resultCacheKey(state.query) === resultCacheKey(query)) updateFilterChips();
+    void filters.resolveLabels(query, labels, result.data).then(() => {
+      if (!labels.aborted) updateFilterChips();
     });
     if (window.navigator?.onLine !== false) setConnectivity('');
     $('result-info').hidden = false;
@@ -584,6 +597,7 @@ export function createApplicationUI(
     query.page = Number(targetPage || 1);
     query.size = TABLE_PAGE_SIZE;
     state.query.page = query.page;
+    const labels = labelSignal(query);
     urlError = null;
     const supersededExport = !!state.exportAbort;
     state.abort?.abort();
@@ -598,7 +612,7 @@ export function createApplicationUI(
     if (cached) {
       state.abort = null;
       syncQueryUrl(query);
-      renderResult(cached, query);
+      renderResult(cached, query, labels);
       return cached;
     }
     status('loading', query);
@@ -610,7 +624,7 @@ export function createApplicationUI(
       );
       if (!session.current('query', seq)) throw new DOMException('Resposta anterior descartada.', 'AbortError');
       storeCachedResult(query, result);
-      renderResult(result, query);
+      renderResult(result, query, labels);
       setConnectivity('');
       return result;
     } catch (error) {
@@ -1096,6 +1110,7 @@ export function createApplicationUI(
     window.addEventListener('pagehide', event => {
       if (!event.persisted) {
         hydrateAbort?.abort();
+        labelCriteria?.controller.abort();
         filterOptionsCache.close();
         state.table.destroy();
       }
