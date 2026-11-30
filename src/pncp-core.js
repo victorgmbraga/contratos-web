@@ -459,7 +459,16 @@ export class PncpClient {
       'Serviço de resultados do item retornou formato inesperado.',
       502
     );
-    return (result || []).map(projectItemResult);
+    return (result || []).map(record => {
+      assert(
+        !Object.hasOwn(record, 'numeroItem') || scalarText(record.numeroItem)?.replace(/^0+/, '') === String(item),
+        'INVALID_UPSTREAM',
+        'Número do item inválido ou divergente na resposta do PNCP.',
+        502,
+        { field: 'numeroItem' }
+      );
+      return projectItemResult(record);
+    });
   }
   async relatedPage(purchase, resource, page, size, op) {
     assert(relatedResources.includes(resource), 'NOT_FOUND', 'Listagem não encontrada.', 404);

@@ -232,9 +232,26 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
             service.documentRelated(identity, resource, page, RELATED_PAGE_SIZE, signal, nextId(), mode, budget)
           )
         );
+        const hasChildren = type === 'contrato' && childResources.includes(resource);
+        if (hasChildren) {
+          const seen = new Set();
+          for (const record of records) {
+            if (!record.sequencial) continue;
+            const sequence = record.sequencial.replace(/^0+/, '');
+            assert(
+              !seen.has(sequence),
+              'SOURCE_CHANGED',
+              'O PNCP retornou um sequencial duplicado na listagem. Repita a consulta.',
+              409,
+              {},
+              true
+            );
+            seen.add(sequence);
+          }
+        }
         entry.listagens[resource] = records;
         if (resource === 'arquivos') entry.arquivos.push(...records.map(record => fileRecord('arquivos', record)));
-        if (type === 'contrato' && childResources.includes(resource))
+        if (hasChildren)
           for (const [position, record] of records.entries()) {
             if (!record.sequencial) {
               entry.erros.push({

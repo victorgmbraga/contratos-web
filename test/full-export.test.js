@@ -532,3 +532,57 @@ test('FULL-19: registra filhos sem sequencial no documento e no resumo e preserv
   assert(doc.detalhes.fields.length > 0);
   assert(doc.arquivos.some(file => file.origem === 'termos/1' && file.url));
 });
+
+test('FULL-20: filhos duplicados com total estável invalidam a listagem antes de consultar detalhes e anexos', async () => {
+  const sequenceFields = {
+    termos: 'sequencialTermoContrato',
+    empenhos: 'sequencialEmpenho',
+    instrumentocobranca: 'sequencialInstrumentoCobranca'
+  };
+  const { service, requests } = demoService({
+    fail: url => {
+      if (url.pathname === '/api/search') return Response.json({ items: demoContracts.slice(0, 2), total: 2 });
+      if (url.pathname.endsWith('/contratos/2026/1/termos/quantidade')) return Response.json(51);
+      const match = url.pathname.match(/\/contratos\/2026\/1\/([^/]+)$/);
+      const resource = match?.[1];
+      if (!Object.hasOwn(sequenceFields, resource)) return null;
+      const field = sequenceFields[resource];
+      const page = url.searchParams.get('pagina');
+      const records =
+        resource === 'instrumentocobranca'
+          ? [{ [field]: 1 }, { [field]: '001' }]
+          : page === '2'
+            ? [{ [field]: '001' }]
+            : Array.from({ length: 50 }, (_, i) => ({ [field]: i + 1 }));
+      return Response.json(resource === 'empenhos' ? { data: records, totalRegistros: 51 } : records);
+    }
+  });
+
+  const result = await run(service, { document_type: 'contrato' });
+  const json = exportJson(result);
+  const [affected, healthy] = json.documentos;
+  for (const resource of Object.keys(sequenceFields)) {
+    assert.equal(Object.hasOwn(affected.listagens, resource), false);
+    assert(affected.erros.some(error => error.secao === resource && error.codigo === 'SOURCE_CHANGED'));
+    assert(
+      !requests.some(
+        url => url.pathname.includes(`/contratos/2026/1/${resource}/`) && !url.pathname.endsWith('/quantidade')
+      )
+    );
+    const [child] = healthy.listagens[resource];
+    assert.equal(child.sequencial, '1');
+    assert((resource === 'termos' ? child.arquivos : child.detalhe).length > 0);
+  }
+  for (const resource of ['termos', 'empenhos'])
+    assert.deepEqual(
+      requests
+        .filter(url => url.pathname.endsWith(`/contratos/2026/1/${resource}`))
+        .map(url => url.searchParams.get('pagina')),
+      ['1', '2']
+    );
+  assert(affected.listagens.historico.length > 0);
+  assert(affected.arquivos.every(file => file.origem === 'arquivos'));
+  assert.deepEqual(healthy.erros, []);
+  assert.equal(json.resumo.erros, 3);
+  assert.equal(result.metadata.errors, 3);
+});

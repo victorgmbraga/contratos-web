@@ -56,6 +56,29 @@ test('RESULTS-02: item sem resultado (204) é lista vazia; formatos inesperados 
   }
 });
 
+test('itemResults aceita numeroItem equivalente ou ausente e rejeita registros de outro item', async () => {
+  const compatible = [
+    { numeroItem: 3, sequencialResultado: 1 },
+    { numeroItem: '003', sequencialResultado: 2 },
+    { sequencialResultado: 3 }
+  ];
+  const matching = service([], { handler: () => json(compatible) });
+  const result = await matching.service.itemResults(purchase, 3);
+  assert.deepEqual(
+    result.data.map(record => record.sequencial),
+    ['1', '2', '3']
+  );
+
+  for (const numeroItem of [4, '004', null, '3.0', true, { value: 3 }, '9007199254740993']) {
+    const s = service([], { handler: () => json([...compatible, { numeroItem }]) });
+    await assert.rejects(s.service.itemResults(purchase, 3), {
+      code: 'INVALID_UPSTREAM',
+      status: 502,
+      details: { field: 'numeroItem' }
+    });
+  }
+});
+
 test('RESULTS-03: identidade e número do item são validados antes da rede', async () => {
   const s = service([], { handler: () => json([]) });
   for (const [document, item] of [
