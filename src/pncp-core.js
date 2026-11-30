@@ -1,6 +1,6 @@
 import { parseExactJson as parse, isExactJsonNumber } from './exact-json.js';
 import { AppError, assert, fail } from './errors.js';
-import { scalarText, itemSituation, decimalText, isPlainObject } from './adapter.js';
+import { scalarText, itemSituation, decimalText, isPlainObject, documentPortalLink } from './adapter.js';
 import { domainAliases, catalogDomains, referenceDomains, partialDomains } from './filter-domains.js';
 import { relatedResources, projectRelated } from './related.js';
 import {
@@ -548,9 +548,8 @@ export class PncpClient {
     assert(['edital', 'ata', 'contrato'].includes(document.type), 'NOT_FOUND', 'Tipo de detalhe não disponível.', 404);
     const base = document.type === 'edital' ? this.config.PNCP_CONSULTATION_BASE_URL : this.config.PNCP_DETAIL_BASE_URL;
     const record = await this.get(nativeDocumentPath(document, base), op);
-    const expected = `https://pncp.gov.br/app/${document.type === 'ata' ? 'atas' : document.type === 'edital' ? 'editais' : 'contratos'}/${document.cnpj}/${document.ano}/${document.type === 'ata' ? `${BigInt(document.sequencial_compra)}/` : ''}${BigInt(document.sequencial)}`;
     assert(
-      isPlainObject(record) && controlLink(record.numeroControlePNCP) === expected,
+      isPlainObject(record) && controlLink(record.numeroControlePNCP) === documentPortalLink(document),
       'INVALID_UPSTREAM',
       'PNCP retornou detalhes de outro documento ou sem identidade válida.',
       502

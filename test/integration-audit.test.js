@@ -33,7 +33,7 @@ test('AUDIT-02: caminho da busca /compras abre /app/editais e mantém validaçã
   for (const input of [path, '/app' + path, 'https://pncp.gov.br' + path, 'https://pncp.gov.br/app' + path])
     assert.equal(safeLink(input, true), 'https://pncp.gov.br/app/editais/76208867000107/2026/534');
   assert.equal(
-    project(document(1, { item_url: path })).url_pncp,
+    project(document(534, { orgao_cnpj: '76208867000107', item_url: path })).url_pncp,
     'https://pncp.gov.br/app/editais/76208867000107/2026/534'
   );
   assert.equal(

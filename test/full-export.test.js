@@ -27,6 +27,20 @@ const exportJson = result => JSON.parse(Buffer.concat(result.chunks.map(chunk =>
 const run = (service, extra, signal = new AbortController().signal, options = {}) =>
   fullExport(service, query(extra), signal, 'r', options);
 
+test('exportação recusa edital com controle de outro documento antes de consultar detalhes e itens', async () => {
+  const { service, requests } = demoService({
+    fail: url =>
+      url.pathname === '/api/search'
+        ? Response.json({ items: [{ ...demoDocuments[0], numero_sequencial: '2' }], total: 1 })
+        : null
+  });
+  await assert.rejects(run(service), { code: 'INVALID_UPSTREAM' });
+  assert.deepEqual(
+    requests.map(url => url.pathname),
+    ['/api/search']
+  );
+});
+
 test('FULL-01: JSON traz um registro por documento com itens, resultados, listagens e links dos arquivos', async () => {
   const { service } = demoService();
   const progress = [];
@@ -419,6 +433,40 @@ test('exportação detecta anexos repetidos com total estável e aceita títulos
   }
 });
 
+test('exportação detecta sequencial ou URL repetidos dentro de cada termo', async () => {
+  for (const sequencialDocumento of ['001', undefined]) {
+    const file = { titulo: 'Anexo.pdf', url: 'https://pncp.gov.br/arquivo.pdf' };
+    const { service } = demoService({
+      fail: url => {
+        if (url.pathname === '/api/search') return Response.json({ items: demoContracts.slice(0, 1), total: 1 });
+        if (url.pathname.endsWith('/termos/quantidade')) return Response.json(2);
+        if (url.pathname.endsWith('/termos'))
+          return Response.json([{ sequencialTermoContrato: 1 }, { sequencialTermoContrato: 2 }]);
+        if (url.pathname.endsWith('/termos/1/arquivos'))
+          return Response.json([
+            { ...file, sequencialDocumento: sequencialDocumento ? 1 : undefined },
+            { ...file, sequencialDocumento, url: sequencialDocumento ? 'https://pncp.gov.br/outro.pdf' : file.url }
+          ]);
+        if (url.pathname.endsWith('/termos/2/arquivos')) return Response.json([{ ...file, sequencialDocumento: 1 }]);
+        return null;
+      }
+    });
+    const json = exportJson(await run(service, { document_type: 'contrato' }));
+    const [entry] = json.documentos,
+      [first, second] = entry.listagens.termos;
+    assert.equal(first.arquivos, undefined);
+    assert.equal(second.arquivos[0].sequencialDocumento, '1');
+    assert(entry.arquivos.some(file => file.origem === 'arquivos'));
+    assert(entry.arquivos.some(file => file.origem === 'termos/2'));
+    assert(!entry.arquivos.some(file => file.origem === 'termos/1'));
+    assert.deepEqual(
+      entry.erros.map(({ secao, codigo }) => [secao, codigo]),
+      [['termos/1', 'SOURCE_CHANGED']]
+    );
+    assert.equal(json.resumo.erros, 1);
+  }
+});
+
 test('FULL-16: o limite de exportação não encerra a busca que aguarda o mesmo domínio', async () => {
   const started = Promise.withResolvers(),
     response = Promise.withResolvers();
@@ -542,6 +590,44 @@ test('FULL-18: isola falhas em detalhes, resultados e filhos de contrato e colet
   const [, ok] = await Promise.all([first, second]);
   assert.equal(ok.total, 1);
   assert.equal(calls, 2);
+});
+
+test('exportação sonda a página seguinte ao histórico cheio e aplica o limite ao total real', async () => {
+  for (const [actual, limit] of [
+    [50, 51],
+    [51, 51],
+    [51, 50]
+  ]) {
+    const { service, requests } = demoService({
+      settings: { PNCP_MAX_DETAIL_ITEMS: limit },
+      fail: url => {
+        if (url.pathname === '/api/search') return Response.json({ items: demoContracts.slice(0, 1), total: 1 });
+        if (url.pathname.endsWith('/historico/quantidade')) return Response.json(50);
+        if (!url.pathname.endsWith('/historico')) return null;
+        const start = 50 * (Number(url.searchParams.get('pagina')) - 1);
+        return Response.json(
+          Array.from({ length: Math.min(50, actual - start) }, (_, index) => ({
+            tituloDocumentoContrato: `Evento ${start + index + 1}`
+          }))
+        );
+      }
+    });
+    const [entry] = exportJson(await run(service, { document_type: 'contrato' })).documentos;
+    const history = requests.filter(url => url.pathname.endsWith('/historico'));
+    assert.deepEqual(
+      history.map(url => url.searchParams.get('pagina')),
+      actual === 51 && limit === 51 ? ['1', '2', '3'] : ['1', '2']
+    );
+    assert.equal(requests.filter(url => url.pathname.endsWith('/historico/quantidade')).length, 1);
+    if (actual > limit) {
+      assert.equal(entry.listagens.historico, undefined);
+      assert(entry.erros.some(error => error.secao === 'historico' && error.codigo === 'DETAIL_ITEM_LIMIT'));
+    } else {
+      assert.deepEqual(entry.erros, []);
+      assert.equal(entry.listagens.historico.length, actual);
+      assert.equal(entry.listagens.historico.at(-1).nome, `Evento ${actual}`);
+    }
+  }
 });
 
 test('FULL-19: registra filhos sem sequencial no documento e no resumo e preserva a coleta dos demais', async () => {

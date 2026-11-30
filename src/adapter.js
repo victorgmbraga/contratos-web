@@ -12,12 +12,12 @@ export const scalarText = value =>
       : typeof value === 'string' || typeof value === 'number'
         ? String(value)
         : null;
-export function plain(value) {
-  const leaf = item => {
-    if (!isExactJsonNumber(item)) return item;
-    const text = item.toString();
-    return /^-?\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : text;
-  };
+function plainLeaf(item) {
+  if (!isExactJsonNumber(item)) return item;
+  const text = item.toString();
+  return /^-?\d+$/.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : text;
+}
+export function plain(value, leaf = plainLeaf) {
   const root = leaf(value);
   if (root === null || typeof root !== 'object') return root;
   const output = Array.isArray(root) ? [] : {},
@@ -123,44 +123,57 @@ export function identity(raw) {
   const id = scalarText(raw.id);
   return type && (control || id) ? `${type}:${control || id}` : null;
 }
-export function purchaseIdentity(raw) {
-  // Only the original identifiers supplied by the source are used.
-  if (raw.document_type !== 'edital') return null;
-  const cnpj = scalarText(raw.orgao_cnpj),
-    year = scalarText(raw.ano),
-    sequence = scalarText(raw.numero_sequencial);
-  return isCnpj(cnpj) && /^\d{4}$/.test(year || '') && /^\d+$/.test(sequence || '') && BigInt(sequence) > 0n
-    ? { cnpj, ano: year, sequencial: sequence }
-    : null;
-}
-export function documentIdentity(raw) {
-  const type = raw.document_type,
-    cnpj = scalarText(raw.orgao_cnpj),
-    ano = scalarText(raw.ano),
-    sequencial = scalarText(raw.numero_sequencial);
-  const valid = v => /^\d+$/.test(v || '') && BigInt(v) > 0n;
-  if (
-    !['edital', 'ata', 'contrato'].includes(type) ||
-    !isCnpj(cnpj) ||
-    !/^\d{4}$/.test(ano || '') ||
-    !valid(sequencial)
-  )
-    return null;
-  if (type === 'ata') {
-    const sequencial_compra = scalarText(raw.numero_sequencial_compra_ata);
-    if (!valid(sequencial_compra)) return null;
-    // The original portal route carries the purchase year; ano can refer to the ata.
-    const route = new URL(safeLink(raw.item_url, true)).pathname.match(
-      /^\/app\/atas\/([A-Z0-9]{12}\d{2})\/(\d{4})\/(\d+)\/(\d+)\/?$/
-    );
-    if (
-      route &&
-      (route[1] !== cnpj || BigInt(route[3]) !== BigInt(sequencial_compra) || BigInt(route[4]) !== BigInt(sequencial))
-    )
-      return null;
-    return { type, cnpj, ano: route?.[2] || ano, sequencial_compra, sequencial };
+export function controlDocument(control) {
+  const match = scalarText(control)?.match(/^([A-Z0-9]{12}\d{2})-([12])-(\d+)\/(\d{4})(?:-(\d+))?$/);
+  if (!match || BigInt(match[3]) === 0n) return null;
+  const [, cnpj, kind, sequence, ano, ataSequence] = match;
+  const sequencial = BigInt(sequence).toString();
+  if (ataSequence) {
+    if (kind !== '1' || BigInt(ataSequence) === 0n) return null;
+    return { type: 'ata', cnpj, ano, sequencial: BigInt(ataSequence).toString(), sequencial_compra: sequencial };
   }
-  return { type, cnpj, ano, sequencial };
+  return { type: kind === '2' ? 'contrato' : 'edital', cnpj, ano, sequencial };
+}
+export function documentPortalLink({ type, cnpj, ano, sequencial, sequencial_compra = null }) {
+  return `https://pncp.gov.br/app/${type === 'ata' ? 'atas' : type === 'contrato' ? 'contratos' : 'editais'}/${cnpj}/${ano}/${type === 'ata' ? `${BigInt(sequencial_compra)}/` : ''}${BigInt(sequencial)}`;
+}
+export function validDocumentIdentity({ type, cnpj, ano, sequencial, sequencial_compra = null }) {
+  const positive = value => /^\d+$/.test(value || '') && BigInt(value) > 0n;
+  return (
+    ['edital', 'ata', 'contrato'].includes(type) &&
+    isCnpj(cnpj) &&
+    /^\d{4}$/.test(ano || '') &&
+    positive(sequencial) &&
+    (type !== 'ata' || positive(sequencial_compra))
+  );
+}
+export function documentIdentity(raw, url = safeLink(raw.item_url, true)) {
+  const type = raw.document_type;
+  const purchase = {
+    cnpj: scalarText(raw.orgao_cnpj),
+    ano: scalarText(raw.ano),
+    sequencial: scalarText(raw.numero_sequencial)
+  };
+  const document =
+    type === 'ata'
+      ? { type, ...purchase, sequencial_compra: scalarText(raw.numero_sequencial_compra_ata) }
+      : { type, ...purchase };
+  if (!validDocumentIdentity(document)) return null;
+  const control = controlDocument(raw.numero_controle_pncp);
+  const route = url.match(
+    /^(https:\/\/pncp\.gov\.br\/app\/(?:editais|atas|contratos)\/[A-Z0-9]{12}\d{2}\/(\d{4}))((?:\/\d+){1,2})\/?(?=[?#]|$)/
+  );
+  // O ano indexado da ata pode diferir do ano da compra usado na rota.
+  if (type === 'ata') document.ano = route?.[2] ?? control?.ano ?? document.ano;
+  const expected = documentPortalLink(document);
+  assert(
+    (!control || documentPortalLink(control) === expected) &&
+      (!route || route[1] + route[3].replace(/\/0+(?=\d)/g, '/') === expected),
+    'INVALID_UPSTREAM',
+    'Identificadores conflitantes no índice do PNCP.',
+    502
+  );
+  return document;
 }
 export function project(raw) {
   const mapping = {
@@ -219,15 +232,18 @@ export function project(raw) {
   );
   if (raw.tem_resultado !== undefined && raw.tem_resultado !== null && typeof raw.tem_resultado !== 'boolean')
     fail('INVALID_UPSTREAM', 'tem_resultado não é booleano no PNCP.', 502);
+  const url = safeLink(raw.item_url, true),
+    document = documentIdentity(raw, url);
   Object.assign(result, {
     valor_total_estimado: decimalText(raw.valor_total_estimado),
     valor_total_homologado: decimalText(raw.valor_total_homologado),
     tem_resultado: typeof raw.tem_resultado === 'boolean' ? raw.tem_resultado : null,
     link_sistema_origem: safeLink(raw.link_sistema_origem),
-    url_pncp: safeLink(raw.item_url, true),
+    url_pncp: url,
     _identity: identity(raw),
-    _purchase: purchaseIdentity(raw),
-    _document: documentIdentity(raw)
+    _purchase:
+      document?.type === 'edital' ? { cnpj: document.cnpj, ano: document.ano, sequencial: document.sequencial } : null,
+    _document: document
   });
   // Somente editais consomem o registro bruto no painel; os demais tipos não o transportam.
   if (raw.document_type === 'edital') {

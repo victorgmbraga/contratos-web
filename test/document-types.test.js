@@ -66,6 +66,7 @@ test('DOCUMENTS-02: a ata conserva sequenciais distintos e nunca deriva identifi
     ano: ata.ano,
     numero_sequencial: ata.sequencial,
     numero_sequencial_compra_ata: ata.sequencial_compra,
+    numero_controle_pncp: '01234567000189-1-000057/2025-000009',
     item_url: '/atas/01234567000189/2025/57/9',
     cancelado: false,
     permite_adesao: false
@@ -79,15 +80,54 @@ test('DOCUMENTS-02: a ata conserva sequenciais distintos e nunca deriva identifi
     assert.equal(documentIdentity({ ...raw, [name]: null }), null);
   assert.equal(documentIdentity({ ...raw, numero_sequencial_compra_ata: '0' }), null);
   assert.deepEqual(documentIdentity({ ...raw, ano: '2026' }), ata);
-  assert.equal(documentIdentity({ ...raw, item_url: '/atas/01234567000189/2025/44/9' }), null);
+  assert.deepEqual(documentIdentity({ ...raw, ano: '2026', item_url: null }), ata);
+  for (const item_url of [
+    '/atas/01234567000189/2025/44/9',
+    '/atas/01234567000189/2025/57/8',
+    '/atas/01234567000189/2026/57/9'
+  ])
+    assert.throws(() => documentIdentity({ ...raw, item_url }), { code: 'INVALID_UPSTREAM' });
   assert.deepEqual(
-    documentIdentity({ ...raw, document_type: 'contrato', ano: contract.ano, numero_sequencial: contract.sequencial }),
+    documentIdentity({
+      ...raw,
+      document_type: 'contrato',
+      ano: contract.ano,
+      numero_sequencial: contract.sequencial,
+      numero_controle_pncp: '01234567000189-2-000044/2026',
+      item_url: '/contratos/01234567000189/2026/44'
+    }),
     contract
   );
   assert.throws(
     () => project({ ...raw, cancelado: 'false' }),
     e => e.code === 'INVALID_UPSTREAM'
   );
+});
+
+test('o índice exige concordância entre identificadores de edital, controle e rota PNCP reconhecíveis', async () => {
+  const raw = document(7, {
+    orgao_cnpj: '01234567000189',
+    numero_controle_pncp: '01234567000189-1-000007/2026',
+    numero_sequencial: '007',
+    item_url: '/compras/01234567000189/2026/0007/?tab=itens'
+  });
+  const expected = { cnpj: raw.orgao_cnpj, ano: raw.ano, sequencial: '007' };
+  for (const numero_controle_pncp of [raw.numero_controle_pncp, null, 'ilegível']) {
+    const [row] = (await service([{ ...raw, numero_controle_pncp }]).service.execute(query())).data;
+    assert.deepEqual(row._purchase, expected);
+    assert.deepEqual(row._document, { type: 'edital', ...expected });
+  }
+  for (const extra of [
+    { orgao_cnpj: '12345678000195' },
+    { ano: '2025' },
+    { numero_sequencial: '8' },
+    { numero_controle_pncp: '01234567000189-2-000007/2026' },
+    { item_url: '/compras/12345678000195/2026/7' },
+    { item_url: '/compras/01234567000189/2025/7' },
+    { item_url: '/compras/01234567000189/2026/8' },
+    { item_url: '/contratos/01234567000189/2026/7' }
+  ])
+    await assert.rejects(service([{ ...raw, ...extra }]).service.execute(query()), { code: 'INVALID_UPSTREAM' });
 });
 
 test('DOCUMENTS-03: filtros de atas chegam à fonte em pesquisa e CSV; contextos inválidos são recusados antes da rede', async () => {

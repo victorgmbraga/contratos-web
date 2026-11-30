@@ -30,6 +30,22 @@ const fileRecord = (origin, record) => ({
   data_publicacao: record.data_publicacao,
   url: record.url
 });
+function checkUniqueRecords(records) {
+  const seen = new Set();
+  for (const record of records) {
+    const identity = (record.sequencial ?? record.sequencialDocumento)?.replace(/^0+/, '') || record.url;
+    if (!identity) continue;
+    assert(
+      !seen.has(identity),
+      'SOURCE_CHANGED',
+      'O PNCP retornou um registro duplicado na listagem. Repita a consulta.',
+      409,
+      {},
+      true
+    );
+    seen.add(identity);
+  }
+}
 
 /**
  * @param {import('./query-core.js').QueryService} service
@@ -150,7 +166,7 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
       return null;
     }
   }
-  async function pages(load) {
+  async function pages(load, probeHistory) {
     const records = [];
     let mode, total;
     for (let page = 1; page <= MAX_PAGES; page++) {
@@ -174,7 +190,10 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
         422
       );
       if (result.pagination_mode === 'until_empty') mode = 'until_empty';
-      if (result.complete || !result.has_more) return records;
+      if (!result.has_more) {
+        if (!probeHistory || result.data.length < RELATED_PAGE_SIZE) return records;
+        mode = 'until_empty';
+      }
     }
     throw new AppError('DETAIL_ITEM_LIMIT', 'Limite de páginas da listagem excedido.', 422);
   }
@@ -228,27 +247,14 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
     for (const resource of documentResources[type]) {
       await guard(entry, resource, async () => {
         const records = plain(
-          await pages((page, mode) =>
-            service.documentRelated(identity, resource, page, RELATED_PAGE_SIZE, signal, nextId(), mode, budget)
+          await pages(
+            (page, mode) =>
+              service.documentRelated(identity, resource, page, RELATED_PAGE_SIZE, signal, nextId(), mode, budget),
+            type === 'contrato' && resource === 'historico'
           )
         );
         const hasChildren = type === 'contrato' && childResources.includes(resource);
-        if (hasChildren || resource === 'arquivos') {
-          const seen = new Set();
-          for (const record of records) {
-            const identity = (record.sequencial ?? record.sequencialDocumento)?.replace(/^0+/, '') || record.url;
-            if (!identity) continue;
-            assert(
-              !seen.has(identity),
-              'SOURCE_CHANGED',
-              'O PNCP retornou um registro duplicado na listagem. Repita a consulta.',
-              409,
-              {},
-              true
-            );
-            seen.add(identity);
-          }
-        }
+        if (hasChildren || resource === 'arquivos') checkUniqueRecords(records);
         entry.listagens[resource] = records;
         if (resource === 'arquivos') entry.arquivos.push(...records.map(record => fileRecord('arquivos', record)));
         if (hasChildren)
@@ -266,6 +272,7 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
                 await service.contractChild(identity, resource, record.sequencial, signal, nextId(), budget)
               );
               if (child.files) {
+                checkUniqueRecords(child.files);
                 record.arquivos = child.files;
                 entry.arquivos.push(...child.files.map(file => fileRecord(`${resource}/${record.sequencial}`, file)));
               } else record.detalhe = child.fields;

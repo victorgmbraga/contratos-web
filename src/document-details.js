@@ -1,5 +1,13 @@
-import { isCnpj } from './cnpj.js';
-import { scalarText, decimalText, safeLink, isPlainObject } from './adapter.js';
+import {
+  scalarText,
+  decimalText,
+  plain,
+  safeLink,
+  isPlainObject,
+  controlDocument,
+  documentPortalLink,
+  validDocumentIdentity
+} from './adapter.js';
 import { isExactJsonNumber } from './exact-json.js';
 import { assert } from './errors.js';
 
@@ -19,38 +27,17 @@ export const documentResources = {
 };
 export function nativeDocumentPath(document, base) {
   const { type, cnpj, ano, sequencial, sequencial_compra } = document;
-  const positive = v => /^\d+$/.test(v || '') && BigInt(v) > 0n;
   assert(
-    Object.hasOwn(documentResources, type) &&
-      isCnpj(cnpj) &&
-      /^\d{4}$/.test(ano || '') &&
-      positive(sequencial) &&
-      (type !== 'ata' || positive(sequencial_compra)),
+    validDocumentIdentity(document),
     'INVALID_DOCUMENT_IDENTITY',
     'Identificadores originais do documento inválidos.'
   );
   return `${base}/orgaos/${cnpj}/${type === 'contrato' ? 'contratos' : 'compras'}/${ano}/${type === 'ata' ? `${sequencial_compra}/atas/` : ''}${sequencial}`;
 }
-export function controlDocument(control) {
-  const match = scalarText(control)?.match(/^([A-Z0-9]{12}\d{2})-([12])-(\d+)\/(\d{4})(?:-(\d+))?$/);
-  if (!match || BigInt(match[3]) === 0n) return null;
-  const [, cnpj, kind, sequence, year, ataSequence] = match;
-  if (ataSequence) {
-    if (kind !== '1' || BigInt(ataSequence) === 0n) return null;
-    return {
-      type: 'ata',
-      cnpj,
-      ano: year,
-      sequencial: BigInt(ataSequence).toString(),
-      sequencial_compra: BigInt(sequence).toString()
-    };
-  }
-  return { type: kind === '2' ? 'contrato' : 'edital', cnpj, ano: year, sequencial: BigInt(sequence).toString() };
-}
+export { controlDocument };
 export function controlLink(control) {
-  const match = scalarText(control)?.match(/^([A-Z0-9]{12}\d{2})-([12])-(\d+)\/(\d{4})(?:-(\d+))?$/);
-  if (!match || BigInt(match[3]) === 0n || (match[5] && (match[2] !== '1' || BigInt(match[5]) === 0n))) return null;
-  return `https://pncp.gov.br/app/${match[5] ? 'atas' : match[2] === '2' ? 'contratos' : 'editais'}/${match[1]}/${match[4]}/${BigInt(match[3])}${match[5] ? `/${BigInt(match[5])}` : ''}`;
+  const document = controlDocument(control);
+  return document && documentPortalLink(document);
 }
 const field = (path, title, type = 'text', required = false) => ({ path, title, type, required });
 const indexedDefinitions = [
@@ -154,30 +141,7 @@ const indexedLabels = {
 };
 const indexedTypes = { data_inicio_vigencia: { edital: 'datetime' }, data_fim_vigencia: { edital: 'datetime' } };
 function displayValue(value) {
-  const leaf = item => (isExactJsonNumber(item) ? item.toString() : item);
-  const root = leaf(value);
-  if (root === null || typeof root !== 'object') return root;
-  const output = Array.isArray(root) ? [] : {},
-    pending = [[root, output]];
-  const seen = new WeakMap([[root, output]]);
-  while (pending.length) {
-    const [source, target] = pending.pop();
-    for (const [key, item] of Object.entries(source)) {
-      let normalized = leaf(item);
-      if (normalized !== null && typeof normalized === 'object') {
-        const previous = seen.get(normalized);
-        if (previous) normalized = previous;
-        else {
-          const child = Array.isArray(normalized) ? [] : {};
-          seen.set(normalized, child);
-          pending.push([normalized, child]);
-          normalized = child;
-        }
-      }
-      Object.defineProperty(target, key, { value: normalized, enumerable: true, writable: true, configurable: true });
-    }
-  }
-  return output;
+  return plain(value, item => (isExactJsonNumber(item) ? item.toString() : item));
 }
 function indexedValue(value) {
   value = displayValue(value);
@@ -276,29 +240,12 @@ const omittedFields = new Set([
 const hasIndexedValue = value => value != null && value !== '' && (!Array.isArray(value) || value.length > 0);
 function indexedField(path, title, type, value) {
   if (type === 'boolean') return { field: path, title, type, value: value === true };
-  if (type === 'decimal') {
-    const text = decimalText(value);
-    return text == null ? null : { field: path, title, type, value: text };
-  }
-  if (type === 'control') {
-    const text = scalarText(value);
-    return text == null ? null : { field: path, title, type, value: text, url: controlLink(text) };
-  }
-  if (type === 'link' || type === 'pncp-link') {
-    const text = scalarText(value),
-      url = type === 'pncp-link' ? safeLink(text, true) : safeLink(text);
-    return text == null ? null : { field: path, title, type: 'link', value: text, ...(url ? { url } : {}) };
-  }
-  if (type === 'date' || type === 'datetime') {
-    const text = scalarText(value);
-    return text == null ? null : { field: path, title, type, value: text };
-  }
-  if (type === 'cnpj' || type === 'cpf-cnpj') {
-    const text = scalarText(value);
-    return text == null ? null : { field: path, title, type, value: text };
-  }
-  const text = indexedValue(value);
-  return text == null ? null : { field: path, title, type: 'text', value: String(text) };
+  const text = type === 'text' ? String(value) : type === 'decimal' ? decimalText(value) : scalarText(value);
+  if (text == null) return null;
+  const field = { field: path, title, type, value: text };
+  if (type === 'control') return { ...field, url: controlLink(text) };
+  const url = type === 'link' && safeLink(text);
+  return url ? { ...field, url } : field;
 }
 // The source field comes right after the PNCP control and links to the source system.
 function promoteSource(fields, name, url) {
@@ -595,14 +542,11 @@ const nativeLabels = {
   'unidadeSubRogada.municipioNome': 'Município da unidade sub-rogada',
   'unidadeSubRogada.ufSigla': 'UF da unidade sub-rogada'
 };
-function nativeExtraValue(value) {
-  return indexedValue(value);
-}
 function nativeExtraField(path, value) {
   const label = own(nativeLabels, path) || indexedLabel(path.split('.').pop()),
-    normalized = nativeExtraValue(value);
+    normalized = indexedValue(value);
   if (normalized == null) return null;
-  if (typeof normalized === 'boolean') return { field: path, title: label, type: 'boolean', value: normalized };
+  if (typeof normalized === 'boolean') return indexedField(path, label, 'boolean', normalized);
   if (/valor/i.test(path)) {
     const decimal = optionalDecimal(normalized);
     return {
@@ -612,15 +556,8 @@ function nativeExtraField(path, value) {
       value: decimal ?? String(normalized)
     };
   }
-  if (/numeroControlePncp/i.test(path)) {
-    const text = scalarText(normalized);
-    return text == null ? null : { field: path, title: label, type: 'control', value: text, url: controlLink(text) };
-  }
-  if (/link|url/i.test(path)) {
-    const text = scalarText(normalized),
-      url = safeLink(text);
-    return text == null ? null : { field: path, title: label, type: 'link', value: text, ...(url ? { url } : {}) };
-  }
+  if (/numeroControlePncp/i.test(path)) return indexedField(path, label, 'control', normalized);
+  if (/link|url/i.test(path)) return indexedField(path, label, 'link', normalized);
   if (/^\d{4}-\d{2}-\d{2}T/.test(normalized) && /recebimento|inclusao|alteracao/i.test(path))
     return { field: path, title: label, type: 'datetime', value: String(normalized) };
   if (
