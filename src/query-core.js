@@ -1,6 +1,6 @@
 import { assert } from './errors.js';
 import { validateQuery, validateDomains, validateSuggest, validateDocument, validateDetailPage } from './validation.js';
-import { project, plain, scalarText } from './adapter.js';
+import { project, projectSearchRow, plain, scalarText } from './adapter.js';
 import { operation, delay } from './operation.js';
 import { csvWriter } from './csv.js';
 import { createExportIdentityCheck } from './export-identity.js';
@@ -33,6 +33,7 @@ const ownerLimitCodes = new Set([
   'FULL_EXPORT_REQUEST_LIMIT',
   'FULL_EXPORT_RESPONSE_BYTES_LIMIT'
 ]);
+const hasDomainIds = (options, ids) => ids.every(id => options.some(option => option.id === id));
 /**
  * @param {import('../types/contracts.js').SearchResult} result
  * @param {number} rows
@@ -52,33 +53,55 @@ export class QueryService {
    * Domínios compartilhados entre a pré-carga da interface e a validação das consultas.
    * Guarda a promessa para que chamadas simultâneas reutilizem a mesma requisição.
    */
-  async validatedDomains(type, normatives, op, field = null, required = [], retry = false) {
+  async validatedDomains(type, normatives, op, field = null, required = [], retryMissing = false) {
     const ownField = field !== null && (Object.hasOwn(catalogDomains, field) || Object.hasOwn(referenceDomains, field));
     const key = ownField ? `field:${field}` : `search:${type}:${[...(normatives || [])].sort().join('|')}`;
+    let refreshed = false;
     for (;;) {
       const now = Date.now(),
         cached = this.domainValidationCache.get(key);
       const entry =
         cached && now - cached.at < DOMAIN_VALIDATION_TTL
           ? cached
-          : { at: now, signal: op.signal, promise: this.client.domains(type, normatives, op, ownField ? field : null) };
+          : {
+              at: now,
+              signal: op.signal,
+              promise: this.client.domains(type, normatives, op, ownField ? field : null),
+              refreshing: refreshed
+            };
+      const refreshing = entry.refreshing;
       if (entry !== cached) {
         this.domainValidationCache.set(key, entry);
         if (this.domainValidationCache.size > 64)
           this.domainValidationCache.delete(this.domainValidationCache.keys().next().value);
-        entry.promise.catch(() => {
-          if (this.domainValidationCache.get(key) === entry) this.domainValidationCache.delete(key);
-        });
+        entry.promise.then(
+          () => {
+            entry.refreshing = false;
+          },
+          () => {
+            if (this.domainValidationCache.get(key) === entry) this.domainValidationCache.delete(key);
+          }
+        );
       }
       try {
         // Quem reaproveita a requisição de outra operação continua respeitando o próprio cancelamento e prazo.
         const domains = await (entry === cached ? untilAborted(entry.promise, op.signal) : entry.promise);
-        if (required.some(domain => !domains.filters[domain]?.length)) {
+        const missing = required.some(([domain]) => !domains.filters[domain]?.length);
+        const refresh =
+          entry === cached &&
+          !refreshed &&
+          !refreshing &&
+          ((missing && retryMissing) ||
+            required.some(([domain, ids]) => {
+              const options = domains.filters[domain];
+              return ids && options?.length && !hasDomainIds(options, ids);
+            }));
+        if (missing || refresh) {
           if (this.domainValidationCache.get(key) === entry) this.domainValidationCache.delete(key);
-          if (retry && entry === cached) {
-            retry = false;
-            continue;
-          }
+        }
+        if (refresh) {
+          refreshed = true;
+          continue;
         }
         return domains;
       } catch (error) {
@@ -101,24 +124,23 @@ export class QueryService {
       c => c.domain_kind === 'closed' && Object.hasOwn(query.pncp_filters, c.name)
     );
     if (!short.length) return;
-    const required = short.filter(c => c.domain_source === 'search').map(c => c.domain);
+    const requested = cap => {
+      const value = query.pncp_filters[cap.name];
+      return [cap.domain, cap.cardinality === 'single' ? [value] : value];
+    };
+    const required = short.filter(c => c.domain_source === 'search').map(requested);
     const search = required.length
       ? await this.validatedDomains(query.document_type, query.pncp_filters.normativos_base, op, null, required)
       : null;
     for (const cap of short) {
-      const key = cap.name,
+      const [domain, ids] = requested(cap),
         domains =
           cap.domain_source === 'search'
             ? search
-            : await this.validatedDomains(query.document_type, null, op, key, [cap.domain]);
-      const options = domains.filters[cap.domain];
-      assert(options?.length, 'DOMAIN_UNAVAILABLE', `PNCP não forneceu o domínio necessário para ${key}.`, 409);
-      const values = cap.cardinality === 'single' ? [query.pncp_filters[key]] : query.pncp_filters[key];
-      assert(
-        values.every(v => options.some(o => o.id === v)),
-        'INVALID_DOMAIN',
-        `ID inválido no domínio ${key}.`
-      );
+            : await this.validatedDomains(query.document_type, null, op, cap.name, [[domain, ids]]);
+      const options = domains.filters[domain];
+      assert(options?.length, 'DOMAIN_UNAVAILABLE', `PNCP não forneceu o domínio necessário para ${cap.name}.`, 409);
+      assert(hasDomainIds(options, ids), 'INVALID_DOMAIN', `ID inválido no domínio ${cap.name}.`);
     }
   }
   async *collectPages(query, op) {
@@ -183,7 +205,7 @@ export class QueryService {
     await this.verifyDomains(query, op);
     const page = await this.client.search(query, query.page, query.size, op),
       sourceTotal = page.total,
-      documents = page.items.map(project);
+      documents = page.items.map(projectSearchRow);
     const last = Math.max(1, Math.ceil(Math.min(sourceTotal, 10000) / query.size));
     assert(query.page <= last, 'PAGE_OUT_OF_RANGE', 'Página além do resultado atual.', 422, { last_page: last });
     assert(
@@ -207,6 +229,12 @@ export class QueryService {
       });
     if (documents.some(d => !d._identity))
       warnings.push({ code: 'MISSING_IDENTITY', message: 'Há documentos sem identidade de negócio na página.' });
+    if (documents.some(d => d._identity_conflict))
+      warnings.push({
+        code: 'IDENTITY_CONFLICT',
+        message:
+          'Há documentos com identificadores conflitantes no PNCP. Links e detalhes completos estão indisponíveis nesses registros.'
+      });
     const now = Date.now();
     return {
       api_version: '2.0',
@@ -310,7 +338,7 @@ export class QueryService {
     try {
       const cap = field && filterCapabilities(this.config).find(c => c.name === field && c.domain_kind === 'closed');
       return {
-        ...(await this.validatedDomains(type, normatives, op, field, cap ? [cap.domain] : [], true)),
+        ...(await this.validatedDomains(type, normatives, op, field, cap ? [[cap.domain]] : [], true)),
         request_id: op.id,
         queried_at: new Date().toISOString()
       };

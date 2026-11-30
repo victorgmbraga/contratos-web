@@ -89,7 +89,8 @@ export function createDetailsPanel({
   async function searchRowFor(identity, searchReady, doc, signal) {
     const control = doc.numero_controle_pncp;
     const matches = row =>
-      sameDocument(detailIdentity(row), identity) || !!(control && row.numero_controle_pncp === control);
+      !row._identity_conflict &&
+      (sameDocument(detailIdentity(row), identity) || !!(control && row.numero_controle_pncp === control));
     const find = () => state.lastResult?.data.find(matches) || null;
     const found = find();
     if (found) return found;
@@ -760,12 +761,19 @@ export function createDetailsPanel({
         'schema'
       );
     const fields = kind === 'edital' && doc._raw ? indexedDocumentFields(doc._raw) : schemaFields(doc);
+    if (doc._identity_conflict)
+      for (const field of fields) {
+        delete field.url;
+        delete field.document;
+      }
     const detailPanel = el('section', undefined, 'detail-information');
     let grid = appendFields(detailPanel, prioritizeFields(kind, fields), 'detail-grid');
     const updateDetails = addTab('detalhes', 'Detalhes', detailPanel);
     updateDetails(fields.length, 'loaded');
     const forceDetails = !!(doc._detail_from_url || doc._direct_link || (kind === 'edital' && !doc._raw));
-    if (kind !== 'edital' || forceDetails) {
+    if (doc._identity_conflict) {
+      detailPanel.append(el('p', 'O PNCP retornou identificadores conflitantes para este documento.', 'items-status'));
+    } else if (kind !== 'edital' || forceDetails) {
       const detailStatus = el('p', 'Preparando consulta dos detalhes…', 'items-status'),
         retryDetails = el('button', 'Tentar novamente', 'button small');
       retryDetails.type = 'button';

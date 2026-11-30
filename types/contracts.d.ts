@@ -28,6 +28,7 @@ export interface ProjectedDocument {
   municipio_nome: string | null;
   uf: string | null;
   _identity: string | null;
+  _identity_conflict?: true;
   _document: DocumentIdentity | null;
   _purchase?: { cnpj: string; ano: string; sequencial: string } | null;
   _raw?: Record<string, unknown>;

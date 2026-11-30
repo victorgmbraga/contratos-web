@@ -104,7 +104,7 @@ test('DOCUMENTS-02: a ata conserva sequenciais distintos e nunca deriva identifi
   );
 });
 
-test('o índice exige concordância entre identificadores de edital, controle e rota PNCP reconhecíveis', async () => {
+test('a busca sinaliza divergências entre identificadores de edital, controle e rota PNCP reconhecíveis', async () => {
   const raw = document(7, {
     orgao_cnpj: '01234567000189',
     numero_controle_pncp: '01234567000189-1-000007/2026',
@@ -126,8 +126,18 @@ test('o índice exige concordância entre identificadores de edital, controle e 
     { item_url: '/compras/01234567000189/2025/7' },
     { item_url: '/compras/01234567000189/2026/8' },
     { item_url: '/contratos/01234567000189/2026/7' }
-  ])
-    await assert.rejects(service([{ ...raw, ...extra }]).service.execute(query()), { code: 'INVALID_UPSTREAM' });
+  ]) {
+    const input = { ...raw, ...extra };
+    const result = await service([input]).service.execute(query());
+    assert.deepEqual(
+      result.warnings.map(warning => warning.code),
+      ['IDENTITY_CONFLICT']
+    );
+    assert.equal(result.data[0]._document, null);
+    assert.equal(result.data[0]._purchase, null);
+    assert.equal(result.data[0].url_pncp, null);
+    assert.throws(() => project(input), { code: 'INVALID_UPSTREAM' });
+  }
 });
 
 test('DOCUMENTS-03: filtros de atas chegam à fonte em pesquisa e CSV; contextos inválidos são recusados antes da rede', async () => {

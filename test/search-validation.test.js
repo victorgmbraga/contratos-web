@@ -64,3 +64,35 @@ test('SEARCH-05: tipo projetado e identidade usam document_type; _doc permanece 
     error => error.code === 'INVALID_UPSTREAM'
   );
 });
+
+test('Busca conserva a página com identidade conflitante e CSV mantém validação estrita nos dois escopos', async () => {
+  const conflict = document(2, {
+    item_url: '/compras/00000000000000/2026/1',
+    link_sistema_origem: 'https://example.test/edital/1'
+  });
+  const s = service([document(1, { item_url: '/compras/00000000000000/2026/1' }), conflict]).service;
+  const result = await s.execute(query());
+  assert.equal(result.total, 2);
+  assert.deepEqual(
+    result.data.map(row => row.objeto_compra),
+    ['Objeto 1', 'Objeto 2']
+  );
+  assert.deepEqual(
+    result.warnings.map(warning => warning.code),
+    ['IDENTITY_CONFLICT']
+  );
+  const [valid, flagged] = result.data;
+  assert.equal(valid._document.sequencial, '1');
+  assert.equal(valid.url_pncp, 'https://pncp.gov.br/app/editais/00000000000000/2026/1');
+  assert.equal(flagged._identity_conflict, true);
+  assert.equal(flagged._document, null);
+  assert.equal(flagged._purchase, null);
+  assert.equal(flagged.url_pncp, null);
+  assert.equal(flagged.link_sistema_origem, null);
+  for (const scope of ['page', 'all'])
+    await assert.rejects(s.export(query(), undefined, undefined, { scope }), { code: 'INVALID_UPSTREAM' });
+  await assert.rejects(service([{ ...conflict, valor_total_estimado: false }]).service.execute(query()), {
+    code: 'INVALID_UPSTREAM',
+    message: /Campo monetário/
+  });
+});

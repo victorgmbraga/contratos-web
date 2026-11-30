@@ -3941,6 +3941,44 @@ test('DETAIL-LINK-UI-02: abrir, trocar abas e fechar sincroniza parâmetros sem 
   assert.equal(ui.nodes.get('detail-tab-arquivos').getAttribute('aria-selected'), 'true');
 });
 
+test('Identidade conflitante exibe dados indexados sem links ou consultas de detalhes', async () => {
+  const conflict = document(2, {
+    title: 'Edital com identidade conflitante',
+    numero_controle_pncp: '00000000000000-1-000001/2026',
+    item_url: '/compras/00000000000000/2026/2',
+    usuario_nome: 'Fonte testada',
+    link_sistema_origem: 'https://example.test/edital/1'
+  });
+  const source = service([document(3), conflict]),
+    ui = await interfaceFixture({
+      queryHandler: (input, { signal }) => source.service.execute(input, signal),
+      documentHandler: () => {
+        throw new Error('Detalhe indisponível');
+      }
+    });
+  assert.equal(ui.nodes.get('notice').className, 'notice warning');
+  assert.match(ui.nodes.get('notice-message').textContent, /identificadores conflitantes/);
+  const [, row] = ui.rows();
+  const href = ui.browser.href();
+  for (const displayed of [row, { ...row, _raw: undefined }]) {
+    await ui.openDocument(displayed);
+    assert.equal(ui.nodes.get('details-dialog').open, true);
+    const [grid] = ui.nodes.get('detail-panel-detalhes').children;
+    assert(grid.children.every(field => field.children[1].children.length === 0));
+    assert.equal(ui.browser.href(), href);
+    assert.deepEqual(ui.documentRequests, []);
+    assert.deepEqual(ui.relatedRequests, []);
+    assert.deepEqual(ui.itemRequests, []);
+    ui.nodes.get('details-dialog').close();
+  }
+  const directUrl = new URL(href);
+  directUrl.searchParams.set('detalhe', 'edital/00000000000000/2026/1');
+  await ui.browser.visit(directUrl.href);
+  assert.equal(ui.documentRequests.length, 1);
+  assert.match(ui.nodes.get('detail-panel-detalhes').children[1].textContent, /Detalhe indisponível/);
+  assert.notEqual(ui.nodes.get('details-kind').textContent, conflict.title);
+});
+
 test('DETAIL-LINK-UI-03: nova busca fecha detalhes e não transporta o documento para os próximos critérios', async () => {
   const ui = await interfaceFixture();
   await ui.openDocument(project(demoDocuments[0]));

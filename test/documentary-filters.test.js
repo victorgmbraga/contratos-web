@@ -154,7 +154,10 @@ test('DOCUMENTARY-05: domínios fechados são conferidos e fontes sugeridas cheg
     for (const name of booleans) assert.equal(u.searchParams.get(name), 'false');
     const beforeInvalid = s.requests.length;
     await assert.rejects(run(query({ pncp_filters: { modos_disputa: ['999'] } })), e => e.code === 'INVALID_DOMAIN');
-    assert.equal(s.requests.length, beforeInvalid);
+    assert.deepEqual(
+      s.requests.slice(beforeInvalid).map(url => url.pathname),
+      ['/api/search/filters']
+    );
     domainCached = true;
   }
   const missing = service([document(1)], {

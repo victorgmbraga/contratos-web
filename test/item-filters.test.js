@@ -128,7 +128,10 @@ test('ITEM-FILTER-05: aliases validam domínios reais e serializam nomes nativos
     for (const name of ['criterios_julgamento', 'categorias_leilao', 'beneficios']) {
       const start = s.requests.length;
       await assert.rejects(run(query({ pncp_filters: { [name]: ['999'] } })), e => e.code === 'INVALID_DOMAIN');
-      assert.equal(s.requests.length, start);
+      assert.deepEqual(
+        s.requests.slice(start).map(url => url.pathname),
+        ['/api/search/filters']
+      );
     }
     domainCached = true;
   }

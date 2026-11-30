@@ -147,7 +147,9 @@ export function validDocumentIdentity({ type, cnpj, ano, sequencial, sequencial_
     (type !== 'ata' || positive(sequencial_compra))
   );
 }
-export function documentIdentity(raw, url = safeLink(raw.item_url, true)) {
+const conflictingIdentity = Symbol('conflicting document identity');
+
+function indexedDocumentIdentity(raw, url) {
   const type = raw.document_type;
   const purchase = {
     cnpj: scalarText(raw.orgao_cnpj),
@@ -166,16 +168,22 @@ export function documentIdentity(raw, url = safeLink(raw.item_url, true)) {
   // O ano indexado da ata pode diferir do ano da compra usado na rota.
   if (type === 'ata') document.ano = route?.[2] ?? control?.ano ?? document.ano;
   const expected = documentPortalLink(document);
-  assert(
-    (!control || documentPortalLink(control) === expected) &&
-      (!route || route[1] + route[3].replace(/\/0+(?=\d)/g, '/') === expected),
-    'INVALID_UPSTREAM',
-    'Identificadores conflitantes no índice do PNCP.',
-    502
-  );
+  if (
+    (control && documentPortalLink(control) !== expected) ||
+    (route && route[1] + route[3].replace(/\/0+(?=\d)/g, '/') !== expected)
+  )
+    return conflictingIdentity;
   return document;
 }
-export function project(raw) {
+export function documentIdentity(raw, url = safeLink(raw.item_url, true)) {
+  const document = indexedDocumentIdentity(raw, url);
+  if (document !== conflictingIdentity) return document;
+  fail('INVALID_UPSTREAM', 'Identificadores conflitantes no índice do PNCP.', 502);
+}
+export const project = raw => projectRow(raw, documentIdentity);
+export const projectSearchRow = raw => projectRow(raw, indexedDocumentIdentity);
+
+function projectRow(raw, identify) {
   const mapping = {
     id: 'id',
     tipo_documento: 'document_type',
@@ -233,14 +241,17 @@ export function project(raw) {
   if (raw.tem_resultado !== undefined && raw.tem_resultado !== null && typeof raw.tem_resultado !== 'boolean')
     fail('INVALID_UPSTREAM', 'tem_resultado não é booleano no PNCP.', 502);
   const url = safeLink(raw.item_url, true),
-    document = documentIdentity(raw, url);
+    indexed = identify(raw, url),
+    conflict = indexed === conflictingIdentity,
+    document = conflict ? null : indexed;
   Object.assign(result, {
     valor_total_estimado: decimalText(raw.valor_total_estimado),
     valor_total_homologado: decimalText(raw.valor_total_homologado),
     tem_resultado: typeof raw.tem_resultado === 'boolean' ? raw.tem_resultado : null,
-    link_sistema_origem: safeLink(raw.link_sistema_origem),
-    url_pncp: url,
+    link_sistema_origem: conflict ? null : safeLink(raw.link_sistema_origem),
+    url_pncp: conflict ? null : url,
     _identity: identity(raw),
+    ...(conflict ? { _identity_conflict: true } : {}),
     _purchase:
       document?.type === 'edital' ? { cnpj: document.cnpj, ano: document.ano, sequencial: document.sequencial } : null,
     _document: document

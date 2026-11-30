@@ -268,6 +268,58 @@ test('Validação de domínio atrasada preserva a entrada renovada por outra ope
   assert.equal(calls, 2);
 });
 
+test('Busca renova os domínios reutilizados uma vez e compartilha a atualização com buscas simultâneas', async () => {
+  let calls = 0;
+  const refreshing = Promise.withResolvers(),
+    updated = Promise.withResolvers();
+  const s = service([document(1)], {
+    handler: async url => {
+      if (!url.pathname.endsWith('/filters')) return null;
+      if (++calls === 1) return json({ filters: { modalidades: [{ id: 1 }], item_tipos: [{ id: 'M' }] } });
+      refreshing.resolve();
+      await updated.promise;
+      return json({ filters: { modalidades: [{ id: 6 }], item_tipos: [{ id: 'S' }] } });
+    }
+  });
+  await s.service.domains('edital');
+  const validQuery = query({ pncp_filters: { modalidades: ['6'], tipos_item: 'S' } }),
+    invalidQuery = query({ pncp_filters: { modalidades: ['999'] } });
+  const accepted = s.service.execute(validQuery),
+    rejected = assert.rejects(s.service.execute(invalidQuery), { code: 'INVALID_DOMAIN' });
+  await refreshing.promise;
+  const joined = assert.rejects(s.service.execute(invalidQuery), { code: 'INVALID_DOMAIN' });
+  updated.resolve();
+  const [result] = await Promise.all([accepted, rejected, joined]);
+  assert.equal(result.data.length, 1);
+  assert.equal((await s.service.execute(validQuery)).data.length, 1);
+  assert.equal(calls, 2);
+  assert.deepEqual(
+    s.requests.filter(url => !url.pathname.endsWith('/filters')).map(url => url.searchParams.get('modalidades')),
+    ['6', '6']
+  );
+});
+
+test('Renovação de catálogo fechado usa o orçamento da busca', async () => {
+  let calls = 0;
+  const s = service(
+    [document(1)],
+    {
+      handler: url =>
+        url.pathname.endsWith('/naturezas-juridicas')
+          ? json([{ id: ++calls === 1 ? '0000' : '1000', nome: 'Natureza jurídica' }])
+          : null
+    },
+    { PNCP_MAX_REQUESTS_PER_OPERATION: 1 }
+  );
+  await s.service.domains('edital', null, undefined, undefined, 'naturezas_juridicas');
+  const input = query({ pncp_filters: { naturezas_juridicas: ['1000'] } });
+  await assert.rejects(s.service.execute(input), { code: 'REQUEST_BUDGET' });
+  assert.equal(calls, 2);
+  assert.equal(s.requests.length, 2);
+  assert.equal((await s.service.execute(input)).data.length, 1);
+  assert.equal(calls, 2);
+});
+
 test('FILTER-10: sistemas de origem ausentes de filters usam sugestões e IDs na pesquisa e no CSV', async () => {
   for (const type of ['edital', 'ata', 'contrato']) {
     const s = service([document(1, { document_type: type })], {
