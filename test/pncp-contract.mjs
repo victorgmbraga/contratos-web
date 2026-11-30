@@ -4,33 +4,37 @@
 //   node test/pncp-contract.mjs
 // CONTRATOS_PNCP_REPORT=arquivo.md grava um relatório em Markdown (usado pelo workflow semanal).
 import { createRuntime } from '../src/browser/runtime.js';
-import { AppError } from '../src/errors.js';
 import { MAX_QUERY_TEXT } from '../src/schema.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import { parsePresets, presetSearch, readSearch } from '../public/search-library.js';
-import { checkTemporalStatus, expect, fmt, retryCheck } from './pncp-contract-checks.js';
+import {
+  checkCors,
+  checkDescendingValue,
+  checkTemporalStatus,
+  expect,
+  fmt,
+  probePncp,
+  runChecks
+} from './pncp-contract-checks.js';
 
 const settings = { PNCP_MAX_RETRIES: 4, PNCP_READ_TIMEOUT_SECONDS: 60, PNCP_OPERATION_TIMEOUT_SECONDS: 180 };
-const runtime = createRuntime(settings, { fetcher: (url, init) => fetch(url, init) });
+const runtime = createRuntime(settings);
+const deadline = new AbortController();
+const { signal } = deadline;
 let serial = 0;
 const call = (method, payload) => runtime.run(`contrato-${++serial}`, method, payload);
-const results = [];
-async function check(name, fn) {
-  const start = performance.now();
-  const { status, detail } = await retryCheck(fn);
-  results.push({ name, status, detail });
-  const label = { ok: 'PASS', falhou: 'FAIL', indisponível: 'SKIP' }[status];
-  console.log(`${label} ${name}${detail ? ` — ${detail}` : ''}`);
-  console.log(`TIME ${name}: ${((performance.now() - start) / 1000).toFixed(1)} s`);
-}
+const checks = [];
+const check = (name, run) => checks.push({ name, run });
 const total = async (type, q = '', pncp_filters = {}, extra = {}) =>
   (await call('execute', { query: { document_type: type, q, pncp_filters, size: 10, ...extra } })).total;
 
 const schema = await call('schema', {});
 const recent = new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10);
 
+check('CORS na busca a partir da origem publicada', () => checkCors(signal));
+
 for (const type of ['edital', 'ata', 'contrato']) {
-  await check(`Busca e colunas padrão de ${type}`, async () => {
+  check(`Busca e colunas padrão de ${type}`, async () => {
     const result = await call('execute', { query: { document_type: type, size: 100 } });
     expect(
       result.total > 1000 && result.data.length === 100,
@@ -50,6 +54,9 @@ for (const type of ['edital', 'ata', 'contrato']) {
   });
 }
 
+for (const type of ['edital', 'ata'])
+  check(`Ordenação decrescente por valor em ${type}`, () => checkDescendingValue(call, type));
+
 // Um filtro de cada tipo deve restringir o resultado sem zerá-lo: se o PNCP ignorar o parâmetro
 // (nome trocado), o total volta a ser o da consulta sem filtro.
 const filterChecks = [
@@ -64,7 +71,7 @@ const filterChecks = [
 ];
 const baseTotals = {};
 for (const [type, label, filters] of filterChecks)
-  await check(`Filtro ${label} em ${type}`, async () => {
+  check(`Filtro ${label} em ${type}`, async () => {
     baseTotals[type] ??= await total(type);
     const filtered = await total(type, '', filters);
     expect(
@@ -74,10 +81,10 @@ for (const [type, label, filters] of filterChecks)
     return `${fmt(filtered)} de ${fmt(baseTotals[type])}`;
   });
 
-await check('Status temporal de editais e contratos', () => checkTemporalStatus(total, baseTotals));
+check('Status temporal de editais e contratos', () => checkTemporalStatus(total, baseTotals));
 
 // Operadores documentados nas dicas de busca.
-await check('Operadores de busca (E, OR, NOT, aspas)', async () => {
+check('Operadores de busca (E, OR, NOT, aspas)', async () => {
   const [microsoft, office, both, either, not, phrase] = [
     await total('edital', 'microsoft'),
     await total('edital', 'office'),
@@ -93,7 +100,7 @@ await check('Operadores de busca (E, OR, NOT, aspas)', async () => {
   return `microsoft ${fmt(microsoft)}, office ${fmt(office)}, E ${fmt(both)}, OR ${fmt(either)}, NOT ${fmt(not)}, frase ${fmt(phrase)}`;
 });
 
-await check(`Busca textual com ${fmt(MAX_QUERY_TEXT)} caracteres`, async () => {
+check(`Busca textual com ${fmt(MAX_QUERY_TEXT)} caracteres`, async () => {
   let q = 'microsoft';
   for (let i = 0; q.length < MAX_QUERY_TEXT; i++) q += ` OR termo${i}`;
   q = q.slice(0, MAX_QUERY_TEXT);
@@ -101,7 +108,7 @@ await check(`Busca textual com ${fmt(MAX_QUERY_TEXT)} caracteres`, async () => {
   return `${fmt(await total('edital', q))} documentos`;
 });
 
-await check('Buscas prontas abaixo da janela de 10.000 resultados', async () => {
+check('Buscas prontas abaixo da janela de 10.000 resultados', async () => {
   const totals = [];
   const presets = parsePresets(
     JSON.parse(await readFile(new URL('../public/search-presets.json', import.meta.url), 'utf8'))
@@ -116,7 +123,7 @@ await check('Buscas prontas abaixo da janela de 10.000 resultados', async () => 
   return totals.join('; ');
 });
 
-await check('Listas de filtros e catálogos', async () => {
+check('Listas de filtros e catálogos', async () => {
   const domains = await call('domains', { type: 'edital' });
   const missing = ['modalidades', 'situacoes', 'ufs', 'item_tipos', 'item_situacoes'].filter(
     name => !domains.filters[name]?.length
@@ -130,23 +137,11 @@ await check('Listas de filtros e catálogos', async () => {
   return `${Object.keys(domains.filters).length} listas`;
 });
 
-await check('Sugestões exigem três caracteres e usam IDs do IBGE nos municípios', async () => {
-  // Chamada direta, fora do serviço: repete em falhas temporárias do PNCP (5xx ou rede).
-  let short;
-  for (let attempt = 1; attempt <= 5; attempt++) {
-    short = await fetch(
-      'https://pncp.gov.br/api/search/suggest?tipos_documento=edital&campo=orgaos&q=un&tam_pagina=5',
-      { signal: AbortSignal.timeout(15000) }
-    ).catch(() => null);
-    if (short && short.status < 500 && short.status !== 429) break;
-    await new Promise(resolve => setTimeout(resolve, attempt * 3000));
-  }
-  // PNCP fora do ar em todas as tentativas: indisponibilidade, não mudança de contrato.
-  if (!short || short.status >= 500 || short.status === 429)
-    throw new AppError(
-      'PNCP_UNAVAILABLE',
-      `O PNCP não respondeu à sugestão curta (${short?.status ?? 'erro de rede'}).`
-    );
+check('Sugestões exigem três caracteres e usam IDs do IBGE nos municípios', async () => {
+  const short = await probePncp(
+    'https://pncp.gov.br/api/search/suggest?tipos_documento=edital&campo=orgaos&q=un&tam_pagina=5',
+    { signal }
+  );
   expect(
     short.status === 400,
     `com dois caracteres o PNCP respondeu ${short.status}; a busca local de municípios e os recentes supõem 400`
@@ -169,7 +164,7 @@ const documents = [
   { type: 'contrato', cnpj: '10870883000144', ano: '2021', sequencial: '30' }
 ];
 for (const document of documents)
-  await check(`Detalhes de ${document.type} de referência`, async () => {
+  check(`Detalhes de ${document.type} de referência`, async () => {
     const detail = await call('documentDetails', { document });
     const filled = detail.fields.filter(
       field => field.value !== null && field.value !== undefined && field.value !== ''
@@ -178,13 +173,13 @@ for (const document of documents)
     expect(detail.objeto, 'detalhes sem objeto');
     return `${filled.length} campos preenchidos`;
   });
-await check('Itens de edital de referência', async () => {
+check('Itens de edital de referência', async () => {
   const items = await call('details', { document: documents[0], page: 1, size: 10 });
   expect(items.data.length > 0 && items.total_items > 0, 'sem itens');
   return `${items.total_items} itens`;
 });
 
-await check('Resultado homologado de item de referência', async () => {
+check('Resultado homologado de item de referência', async () => {
   const results = await call('itemResults', { document: documents[0], item: 1 });
   expect(results.data.length > 0, 'item homologado sem resultado');
   const [first] = results.data;
@@ -195,17 +190,7 @@ await check('Resultado homologado de item de referência', async () => {
   return `${results.data.length} resultado(s); unitário ${first.valor_unitario_homologado}`;
 });
 
-await check('Ordenação por valor em editais e atas', async () => {
-  const [edital, ata] = [
-    await call('execute', { query: { document_type: 'edital', order: '-valor_total_estimado', size: 10 } }),
-    await call('execute', { query: { document_type: 'ata', order: 'valor', size: 10 } })
-  ];
-  expect(edital.total > 0 && edital.data.length > 0, 'ordenação -valor_total_estimado em edital sem dados');
-  expect(ata.total > 0 && ata.data.length > 0, 'ordenação valor em ata sem dados');
-  return `edital ${fmt(edital.total)}; ata ${fmt(ata.total)}`;
-});
-
-await check('Recursos relacionados de documentos de referência', async () => {
+check('Recursos relacionados de documentos de referência', async () => {
   const [arquivos, historicoEdital, historicoContrato] = [
     await call('documentRelated', { document: documents[0], resource: 'arquivos', page: 1, size: 10 }),
     await call('documentRelated', { document: documents[0], resource: 'historico', page: 1, size: 10 }),
@@ -224,27 +209,26 @@ await check('Recursos relacionados de documentos de referência', async () => {
   return `edital: arquivos (${count(arquivos)}), histórico (${count(historicoEdital)}); contrato: histórico (${count(historicoContrato)})`;
 });
 
-await runtime.close();
-const failed = results.filter(result => result.status === 'falhou'),
-  unavailable = results.filter(result => result.status === 'indisponível'),
-  passed = results.length - failed.length - unavailable.length;
-const report = [
-  `Verificação do contrato com o PNCP em ${new Date().toISOString()}: ${passed} de ${results.length} verificações passaram` +
-    (failed.length ? `, ${failed.length} falharam` : '') +
-    (unavailable.length ? `, ${unavailable.length} sem resposta do PNCP` : '') +
-    '.',
-  '',
-  '| Verificação | Resultado | Detalhe |',
-  '| --- | --- | --- |',
-  ...results.map(
-    result =>
-      `| ${result.name} | ${result.status === 'falhou' ? '**falhou**' : result.status} | ${result.detail.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|')} |`
-  )
-].join('\n');
-if (process.env.CONTRATOS_PNCP_REPORT) await writeFile(process.env.CONTRATOS_PNCP_REPORT, report + '\n');
-console.log(
-  `\n${passed}/${results.length} verificações passaram; ${failed.length} falharam; ${unavailable.length} sem resposta do PNCP.`
+// Reserva tempo no job de 30 minutos para setup, relatório e registro de falhas.
+const budgetMinutes = 24;
+const timer = setTimeout(
+  () => deadline.abort(new Error(`Prazo global de ${budgetMinutes} minutos esgotado.`)),
+  budgetMinutes * 60000
 );
-// Código 1: o contrato mudou. Código 2: só faltou resposta do PNCP (o workflow avisa, sem abrir issue).
-if (failed.length) process.exitCode = 1;
-else if (unavailable.length) process.exitCode = 2;
+try {
+  const { report, summary, exitCode } = await runChecks(
+    checks,
+    runtime,
+    signal,
+    ({ name, status, detail }, seconds) => {
+      const label = status === 'ok' ? 'PASS' : status === 'falhou' ? 'FAIL' : 'SKIP';
+      console.log(`${label} ${name}${detail ? ` — ${detail}` : ''}`);
+      if (status !== 'não executada') console.log(`TIME ${name}: ${seconds.toFixed(1)} s`);
+    }
+  );
+  if (process.env.CONTRATOS_PNCP_REPORT) await writeFile(process.env.CONTRATOS_PNCP_REPORT, report + '\n');
+  console.log(`\n${summary}`);
+  process.exitCode = exitCode;
+} finally {
+  clearTimeout(timer);
+}

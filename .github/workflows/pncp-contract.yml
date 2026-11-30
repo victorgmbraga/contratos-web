@@ -31,7 +31,7 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           cat "$CONTRATOS_PNCP_REPORT" >> "$GITHUB_STEP_SUMMARY" 2> /dev/null || true
           if [ "$code" = 2 ]; then
-            echo "::warning::O PNCP não respondeu a algumas verificações; nenhuma mudança de contrato foi detectada."
+            echo "::warning::Verificação do PNCP inconclusiva. Confira o relatório no resumo da execução."
             exit 0
           fi
           exit "$code"

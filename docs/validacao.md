@@ -215,9 +215,11 @@ Os testes do CI usam dados sintéticos e não percebem mudanças na API do PNCP,
 - um filtro de cada tipo (lista, enumeração, booleano, data, decimal, situação dos itens), que precisa restringir o total sem zerá-lo, e o status temporal;
 - os operadores das dicas de busca (E, `OR`, `NOT`, aspas), a busca com 1.000 caracteres e as buscas prontas abaixo da janela de 10.000 resultados;
 - listas de filtros, catálogo de países, sugestões (o PNCP responde 400 com menos de três caracteres) e o código IBGE dos municípios;
-- detalhes, itens, resultado homologado de item, ordenação por valor e listagens relacionadas (`arquivos` e `historico`) dos documentos de referência usados pelo diagnóstico.
+- ordenação decrescente por valor em editais e atas, comparando os valores estimados como decimais exatos. A checagem ignora nulos e exige dois valores distintos para concluir;
+- permissão de CORS na busca, enviando `Origin: https://contratos-web.net.br` sem credenciais e conferindo `Access-Control-Allow-Origin`;
+- detalhes, itens, resultado homologado de item e listagens relacionadas (`arquivos` e `historico`) dos documentos de referência usados pelo diagnóstico.
 
-Falhas temporárias (PNCP indisponível ou limite de requisições) repetem a verificação e, se persistirem, ficam registradas como sem resposta do PNCP: o workflow avisa, sem falhar. Uma quebra de contrato falha o workflow, publica o relatório no resumo da execução e abre a issue "Verificação semanal do PNCP falhou" ou comenta na que estiver aberta. Para rodar localmente: `node test/pncp-contract.mjs` (cerca de 2 minutos).
+Falhas temporárias de rede e respostas HTTP 429 ou 5xx têm novas tentativas. Ao atingir o prazo global de 24 minutos, a execução cancela requisições e esperas pendentes e registra a checagem interrompida e as não executadas. O resumo do workflow inclui o relatório parcial. Uma quebra de contrato detectada gera código 1 e abre a issue "Verificação semanal do PNCP falhou" ou comenta na que estiver aberta. Uma execução inconclusiva gera código 2 e um aviso no workflow. Para rodar localmente, use `node test/pncp-contract.mjs`.
 
 ## Diagnóstico do PNCP
 
