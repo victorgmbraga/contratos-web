@@ -107,6 +107,7 @@ export async function startUiSession() {
     await filter('data_publicacao_inicio').fill('2026-01-01');
     // Valores monetários usam o padrão brasileiro no campo e o decimal com ponto na API.
     await filter('valor_total_estimado_min').fill('R$ 1.234,56');
+    await filter('codigo_ibge').fill('5300108');
     const rank = filter('ordem_classificacao_min');
     if (browser.browserType().name() === 'chromium') {
       await rank.fill('1');
@@ -125,7 +126,6 @@ export async function startUiSession() {
       check('Inteiro incompleto bloqueia a aplicação até o campo ser corrigido');
     }
     await rank.fill('0');
-    await filter('codigo_ibge').fill('5300108');
     const request = waitQuery(input => input.pncp_filters.tipos_item === 'S');
     await page.locator('#apply-filters').click();
     assert.deepEqual((await request).pncp_filters, {
