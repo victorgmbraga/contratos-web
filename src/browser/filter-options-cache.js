@@ -174,11 +174,13 @@ export function createFilterOptionsCache(
     const key =
       prefix +
       encodeURIComponent(JSON.stringify(provider === 'search' ? [provider, type, selected] : [provider, field]));
+    const domain = priority === 'foreground' && cap?.domain_kind === 'closed' && cap.domain;
     return {
       key,
+      domain,
       payload: {
         type,
-        field: provider === 'search' ? (selected.length ? 'amparos_legais' : null) : field,
+        field: selected.length ? 'amparos_legais' : domain || provider !== 'search' ? field : null,
         ...(selected.length ? { normatives: selected } : {}),
         priority
       }
@@ -364,11 +366,13 @@ export function createFilterOptionsCache(
   async function getValue(payload, signal = undefined, priority = 'background') {
     signal?.throwIfAborted();
     controller.signal.throwIfAborted();
-    const { key, payload: request } = describe(payload, priority),
+    const { key, domain, payload: request } = describe(payload, priority),
       cached = await read(key);
     signal?.throwIfAborted();
     controller.signal.throwIfAborted();
-    return cached ?? waitFor(load(key, request, priority), signal);
+    return cached && (!domain || cached.filters[domain]?.length)
+      ? cached
+      : waitFor(load(key, request, priority), signal);
   }
   /**
    * @param {any} payload

@@ -348,7 +348,6 @@ export function createApplicationUI(
     if (!busy) $('cancel-button-tooltip').hidden = true;
     $('refresh-button').disabled = !state.lastQuery || busy;
     updateExportButton();
-    $('search-button').disabled = false;
     if (busy && searchHadFocus) {
       searchFocusReturn = true;
       $('cancel-button').focus({ preventScroll: true });
@@ -409,7 +408,7 @@ export function createApplicationUI(
     order.value = q.order;
     $('document-type').value = q.document_type;
     $('status').value = q.status;
-    $('search').value = q.q;
+    if (tableReady || !$('search').value) $('search').value = q.q;
     const count = Object.keys(q.pncp_filters).length + (q.status === 'todos' ? 0 : 1),
       filterLabelText = count ? `Filtros (${fmtInt(count)} ${count === 1 ? 'ativo' : 'ativos'})` : 'Filtros';
     $('filter-count').hidden = !count;
@@ -764,7 +763,6 @@ export function createApplicationUI(
     return execute();
   }
   async function restoreQueryUrl() {
-    if (!tableReady) return;
     try {
       const { query, selection } = readLocationState();
       const needsResults =
@@ -1030,10 +1028,6 @@ export function createApplicationUI(
     $('app-header').addEventListener('focusin', event =>
       /** @type {any} */ (event.target).scrollIntoView({ block: 'nearest', inline: 'nearest' })
     );
-    $('search-form').addEventListener('submit', event => {
-      event.preventDefault();
-      return execute();
-    });
     $('filters-button').addEventListener('click', () => filters.open());
     $('columns-button').addEventListener('click', () => openDialog('columns-dialog'));
     $('refresh-button').addEventListener('click', async () => {
@@ -1093,7 +1087,7 @@ export function createApplicationUI(
     $('window-warning').addEventListener('focus', tooltips.showWindowTooltip);
     $('window-warning').addEventListener('blur', tooltips.hideWindowTooltip);
     window.addEventListener('resize', tooltips.hideTooltips);
-    window.addEventListener('popstate', restoreQueryUrl);
+    window.addEventListener('popstate', () => tableReady && restoreQueryUrl());
     window.addEventListener('online', updateOnlineStatus);
     window.addEventListener('offline', updateOnlineStatus);
     updateOnlineStatus();
@@ -1146,13 +1140,17 @@ export function createApplicationUI(
     setMobileView('cards');
     status('idle');
     state.started = Promise.resolve(state.table.ready).then(() => {
+      const results = window.location?.href ? restoreQueryUrl() : loadPage(state.query.page, 'replace');
       tableReady = true;
-      if (window.location?.href) return restoreQueryUrl();
-      if (urlError) invalidQueryUrl(urlError);
-      else return loadPage(state.query.page, 'replace');
+      $('search-button').disabled = false;
+      return results;
     });
     state.started.catch(error => notice(`Falha ao iniciar a pesquisa: ${error.message}.`, 'error'));
   }
+  $('search-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (tableReady) return execute();
+  });
   const ready = init().catch(error => {
     $('startup-error').hidden = false;
     $('startup-error').textContent = `Não foi possível iniciar a interface: ${error.message}. Recarregue a página.`;

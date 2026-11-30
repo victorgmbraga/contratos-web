@@ -5,7 +5,7 @@ import { operation, delay } from './operation.js';
 import { csvWriter } from './csv.js';
 import { createExportIdentityCheck } from './export-identity.js';
 import { catalogDomains, referenceDomains } from './filter-domains.js';
-import { columnsFor, capabilities, documentNames } from './schema.js';
+import { columnsFor, filterCapabilities, documentNames } from './schema.js';
 
 /** Aguarda a promessa compartilhada, mas rejeita assim que o sinal deste chamador for abortado. */
 function untilAborted(promise, signal) {
@@ -52,7 +52,7 @@ export class QueryService {
    * Domínios compartilhados entre a pré-carga da interface e a validação das consultas.
    * Guarda a promessa para que chamadas simultâneas reutilizem a mesma requisição.
    */
-  async validatedDomains(type, normatives, op, field = null) {
+  async validatedDomains(type, normatives, op, field = null, required = [], retry = false) {
     const ownField = field !== null && (Object.hasOwn(catalogDomains, field) || Object.hasOwn(referenceDomains, field));
     const key = ownField ? `field:${field}` : `search:${type}:${[...(normatives || [])].sort().join('|')}`;
     for (;;) {
@@ -72,7 +72,15 @@ export class QueryService {
       }
       try {
         // Quem reaproveita a requisição de outra operação continua respeitando o próprio cancelamento e prazo.
-        return await (entry === cached ? untilAborted(entry.promise, op.signal) : entry.promise);
+        const domains = await (entry === cached ? untilAborted(entry.promise, op.signal) : entry.promise);
+        if (required.some(domain => !domains.filters[domain]?.length)) {
+          if (this.domainValidationCache.get(key) === entry) this.domainValidationCache.delete(key);
+          if (retry && entry === cached) {
+            retry = false;
+            continue;
+          }
+        }
+        return domains;
       } catch (error) {
         // Quem esperava um domínio pode refazer a chamada se o dono foi cancelado ou atingiu um limite próprio.
         if (
@@ -89,17 +97,20 @@ export class QueryService {
     }
   }
   async verifyDomains(query, op) {
-    const short = capabilities(this.config).filter(
+    const short = filterCapabilities(this.config).filter(
       c => c.domain_kind === 'closed' && Object.hasOwn(query.pncp_filters, c.name)
     );
     if (!short.length) return;
-    const search = short.some(c => c.domain_source === 'search')
-      ? await this.validatedDomains(query.document_type, query.pncp_filters.normativos_base, op)
+    const required = short.filter(c => c.domain_source === 'search').map(c => c.domain);
+    const search = required.length
+      ? await this.validatedDomains(query.document_type, query.pncp_filters.normativos_base, op, null, required)
       : null;
     for (const cap of short) {
       const key = cap.name,
         domains =
-          cap.domain_source === 'search' ? search : await this.validatedDomains(query.document_type, null, op, key);
+          cap.domain_source === 'search'
+            ? search
+            : await this.validatedDomains(query.document_type, null, op, key, [cap.domain]);
       const options = domains.filters[cap.domain];
       assert(options?.length, 'DOMAIN_UNAVAILABLE', `PNCP não forneceu o domínio necessário para ${key}.`, 409);
       const values = cap.cardinality === 'single' ? [query.pncp_filters[key]] : query.pncp_filters[key];
@@ -297,8 +308,9 @@ export class QueryService {
     validateDomains(type, normatives, field, this.config);
     const op = operation(this.config, signal, requestId, priority);
     try {
+      const cap = field && filterCapabilities(this.config).find(c => c.name === field && c.domain_kind === 'closed');
       return {
-        ...(await this.validatedDomains(type, normatives, op, field)),
+        ...(await this.validatedDomains(type, normatives, op, field, cap ? [cap.domain] : [], true)),
         request_id: op.id,
         queried_at: new Date().toISOString()
       };

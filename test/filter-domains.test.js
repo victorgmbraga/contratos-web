@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { schema } from '../src/schema.js';
 import { validateQuery } from '../src/validation.js';
 import { PncpClient, operation, normalizeCatalog } from '../src/pncp-core.js';
-import { QueryService } from '../src/query-core.js';
+import { DOMAIN_VALIDATION_TTL, QueryService } from '../src/query-core.js';
 import { demoFetch } from './demo-fixtures.js';
 import { config, query, service, document, json } from './helpers.js';
 
@@ -227,6 +227,45 @@ test('FILTER-09: falha de proxy com código numérico mantém erro de transporte
   } finally {
     op.finish();
   }
+});
+
+test('Domínio fechado ausente ou malformado é consultado novamente após DOMAIN_UNAVAILABLE', async () => {
+  for (const filtros of [{}, { modalidades: false }]) {
+    let calls = 0;
+    const s = service([document(1)], {
+      handler: url =>
+        url.pathname.endsWith('/filters')
+          ? json({ filters: ++calls === 1 ? filtros : { modalidades: [{ id: 6, nome: 'Pregão' }] } })
+          : null
+    }).service;
+    assert.equal((await s.domains('edital')).filters.fontes, undefined);
+    await s.domains('edital', null, undefined, undefined, 'fontes');
+    assert.equal(calls, 1, 'Ausência da lista parcial de sugestões preserva o cache');
+    const input = query({ pncp_filters: { modalidades: ['6'] } });
+    await assert.rejects(s.execute(input), { code: 'DOMAIN_UNAVAILABLE' });
+    assert.equal(calls, 1);
+    assert.equal((await s.execute(input)).data.length, 1);
+    assert.equal(calls, 2);
+  }
+});
+
+test('Validação de domínio atrasada preserva a entrada renovada por outra operação', async t => {
+  let now = Date.now(),
+    calls = 0;
+  t.mock.method(Date, 'now', () => now);
+  const first = Promise.withResolvers();
+  const { service: s, client } = service([document(1)]);
+  t.mock.method(client, 'domains', () =>
+    ++calls === 1 ? first.promise : Promise.resolve({ filters: { modalidades: [{ id: '6', label: 'Pregão' }] } })
+  );
+  const input = query({ pncp_filters: { modalidades: ['6'] } });
+  const rejected = assert.rejects(s.execute(input), { code: 'DOMAIN_UNAVAILABLE' });
+  now += DOMAIN_VALIDATION_TTL;
+  await s.domains('edital');
+  first.resolve({ filters: {} });
+  await rejected;
+  assert.equal((await s.execute(input)).data.length, 1);
+  assert.equal(calls, 2);
 });
 
 test('FILTER-10: sistemas de origem ausentes de filters usam sugestões e IDs na pesquisa e no CSV', async () => {

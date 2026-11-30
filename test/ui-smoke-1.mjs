@@ -10,12 +10,35 @@ import { startUiSession } from './ui-smoke-session.js';
 const session = await startUiSession();
 const { app, context, page, errors, initialDomains, waitQuery, check, search, exportCsv, filter } = session;
 try {
-  await page.goto(`http://127.0.0.1:${app.server.address().port}`, { waitUntil: 'load' });
+  const configReady = Promise.withResolvers();
+  await page.route('**/browser-config.json', async route => {
+    await configReady.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto(`http://127.0.0.1:${app.server.address().port}`, { waitUntil: 'load' });
+    const input = page.locator('#search');
+    await input.fill('firewall');
+    assert.equal(await page.locator('#search-button').isDisabled(), true);
+    await page.locator('#search-button').click({ force: true });
+    await input.press('Enter');
+    assert.equal(await input.inputValue(), 'firewall');
+  } finally {
+    configReady.resolve();
+  }
   await page.waitForFunction(() => document.querySelector('.results-table'));
   assert.equal(await page.locator('#source-badge').count(), 0);
   check('Interface disponível sem aviso de demonstração');
   await page.waitForFunction(() => document.querySelector('#result-title').textContent === '64 editais');
   check('Pesquisa inicial sem filtros executada automaticamente');
+  assert.equal(await page.locator('#search').inputValue(), 'firewall');
+  const typed = waitQuery(query => query.q === 'firewall');
+  await page.locator('#search-button').click();
+  await typed;
+  await page.waitForFunction(() => document.querySelector('#result-title').textContent === '6 editais');
+  await search('');
+  await page.waitForFunction(() => document.querySelector('#result-title').textContent === '64 editais');
+  check('Clique e Enter durante a inicialização preservam o texto até a pesquisa');
   const filtersButton = page.locator('#filters-button'),
     filtersTooltip = page.locator('#filters-button-tooltip');
   async function closeAndWait(selector, action) {

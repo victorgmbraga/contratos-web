@@ -360,9 +360,14 @@ export function createResultsTable({
       return;
     }
     rowsDirty = false;
+    const detailsColumn = visible.find(column => column.field === 'titulo') || visible[0];
     for (const [index, row] of (visible.length ? rows : []).entries()) {
       const previous = rowViews[index];
-      if (previous && visible.every(column => Object.is(previous.row[column.field], row[column.field]))) {
+      if (
+        previous &&
+        previous.row.titulo === row.titulo &&
+        visible.every(column => Object.is(previous.row[column.field], row[column.field]))
+      ) {
         previous.row = row;
         nextViews.push(previous);
         continue;
@@ -375,10 +380,10 @@ export function createResultsTable({
         const content = renderCell
           ? renderCell(row[column.field], column)
           : node('span', null, row[column.field] ?? '—');
-        if (column.field === 'titulo') {
+        if (column === detailsColumn) {
           const button = node('button', 'results-open');
           button.type = 'button';
-          button.setAttribute('aria-label', `Ver detalhes: ${row[column.field] || 'documento'}`);
+          button.setAttribute('aria-label', `Ver detalhes: ${row.titulo || 'documento'}`);
           button.append(content);
           button.addEventListener('click', () => {
             if (!busy) onOpenDocument?.(view.row);

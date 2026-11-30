@@ -167,9 +167,12 @@ export function createFiltersPanel({
       // Durante a digitação o texto do usuário é preservado; fora dela, exibe o padrão brasileiro.
       if (!editor.editing) {
         editor.input.value = formatDecimalInput(editor.decimalKind, value);
-        if (value === undefined) setDecimalError(editor, null);
+        if (value === undefined) setInputError(editor, null);
       }
-    } else editor.input.value = value === undefined ? '' : String(value);
+    } else {
+      editor.input.value = value === undefined ? '' : String(value);
+      if (editor.invalid) setInputError(editor, null);
+    }
     if (editor.cap.type === 'date') {
       if (editor.input.value) delete editor.input.dataset.empty;
       else editor.input.dataset.empty = 'true';
@@ -511,13 +514,19 @@ export function createFiltersPanel({
     let value;
     if (editor.decimalKind) {
       const parsed = parseDecimalInput(editor.decimalKind, input.value);
-      setDecimalError(editor, parsed.error || null);
+      setInputError(editor, parsed.error || null);
       editor.editing = true;
       try {
         await setDraftFilter(cap.name, parsed.value);
       } finally {
         editor.editing = false;
       }
+      return;
+    }
+    if (input.validity?.badInput) {
+      setInputError(editor, input.validationMessage);
+      editor.clear.hidden = false;
+      updateDraftActions();
       return;
     }
     if (cap.type === 'list') value = editor.selected.map(o => o.id);
@@ -935,7 +944,7 @@ export function createFiltersPanel({
     $('filter-search-empty').hidden = visible > 0;
     if (openFilterEditor?.area.hidden) closeFilterDropdown();
   }
-  function setDecimalError(editor, message) {
+  function setInputError(editor, message) {
     editor.invalid = !!message;
     editor.error.textContent = message || '';
     editor.error.hidden = !message;
@@ -955,8 +964,7 @@ export function createFiltersPanel({
   }
   function apply() {
     if (state.legalPending || state.legalError) return null;
-    // Valores decimais mal formados não são descartados em silêncio: bloqueiam a aplicação.
-    const invalid = [...filterFields.values()].find(editor => editor.decimalKind && editor.invalid);
+    const invalid = [...filterFields.values()].find(editor => editor.invalid);
     if (invalid) {
       revealFilter(invalid);
       return null;

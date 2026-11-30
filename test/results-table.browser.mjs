@@ -129,6 +129,14 @@ try {
   ]);
   await page.evaluate(() => tableFixture.instance.setColumnVisibility('titulo', false));
   assert.equal(await page.getByRole('columnheader').count(), 2);
+  const fallback = page.getByRole('button', { name: 'Ver detalhes: Documento 1', exact: true });
+  assert.equal(await fallback.locator('..').getAttribute('data-field'), 'objeto');
+  await page.getByRole('separator', { name: 'Largura da coluna Órgão' }).focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await fallback.evaluate(element => element === document.activeElement), true);
+  const opened = await page.evaluate(() => tableFixture.calls.opened.length);
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await page.evaluate(index => tableFixture.calls.opened.slice(index), opened), ['Documento 1']);
   await page.evaluate(() => tableFixture.instance.setColumnVisibility('titulo', true));
   assert.equal(await page.getByRole('columnheader').count(), 3);
   assert.equal(

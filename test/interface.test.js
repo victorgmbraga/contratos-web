@@ -2423,6 +2423,36 @@ test('FILTER-OPTIONS-UI-04: pré-carga lenta não bloqueia a tabela e abrir filt
   assert.equal(ui.domainRequests.length, 8);
 });
 
+test('Retry no painel recupera um domínio fechado ausente dos caches do navegador e do Worker', async () => {
+  let attempts = 0;
+  const ui = await interfaceFixture({
+    itemFetcher: async (url, init) => {
+      const response = await demoFetch(url, init);
+      const parsed = new URL(url);
+      if (
+        !parsed.pathname.endsWith('/filters') ||
+        parsed.searchParams.get('tipos_documento') !== 'edital' ||
+        attempts++ > 0
+      )
+        return response;
+      const data = await response.json();
+      data.filters.modalidades = false;
+      return Response.json(data);
+    }
+  });
+  const button = ui.nodes.get('filters-button');
+  await button.fire('click');
+  assert.equal(ui.field('modalidades').disabled, true);
+  assert.equal(attempts, 1);
+  await ui.nodes.get('filter-error-modalidades').children.at(-1).fire('click');
+  assert.equal(ui.field('modalidades').disabled, false);
+  assert.equal(attempts, 2);
+  ui.nodes.get('filters-dialog').close();
+  await button.fire('click');
+  assert.equal(ui.field('modalidades').disabled, false);
+  assert.equal(attempts, 2);
+});
+
 test('FILTERS-UI-05: edição envia Não, ignora campos intocados e só pesquisa ao aplicar', async () => {
   const ui = await interfaceFixture();
   await ui.nodes.get('filters-button').fire('click');

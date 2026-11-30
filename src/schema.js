@@ -199,7 +199,7 @@ const previouslyEnabled = [
 export const initialEnabled = argumentsList
   .filter(a => !reserved.includes(a.name) && (a.context === 'Geral' || /\b[ECA]\b/.test(a.context)))
   .map(a => a.name);
-export function capabilities(config) {
+export function filterCapabilities(config) {
   const additional = config.PNCP_VALIDATED_FILTERS.split(',')
     .map(s => s.trim())
     .filter(Boolean);
@@ -234,7 +234,6 @@ export function capabilities(config) {
     const domain = ['list', 'enum'].includes(type) ? domainAliases[a.name] || a.name : null;
     return {
       ...a,
-      ...filterPresentation(a.name, documents),
       type,
       cardinality: type === 'list' ? 'multiple' : 'single',
       documents,
@@ -255,23 +254,33 @@ export function capabilities(config) {
             : 'options'
         : null,
       state: enabled ? 'enabled' : 'unsupported_document',
+      reason: enabled ? null : 'Tipo documental ainda não implementado.'
+    };
+  });
+}
+export function capabilities(config) {
+  const additional = config.PNCP_VALIDATED_FILTERS.split(',').map(name => name.trim());
+  return filterCapabilities(config).map(capability => {
+    const name = capability.name;
+    return {
+      ...capability,
+      ...filterPresentation(name, capability.documents),
       validation_status:
-        documentaryEnabled.includes(a.name) ||
-        itemEnabled.includes(a.name) ||
-        ['tipos_item', 'situacoes_item'].includes(a.name)
+        documentaryEnabled.includes(name) ||
+        itemEnabled.includes(name) ||
+        ['tipos_item', 'situacoes_item'].includes(name)
           ? 'sampled_live'
-          : additional.includes(a.name)
+          : additional.includes(name)
             ? 'operator_declared'
             : 'integration_tested',
       evidence:
-        documentaryEnabled.includes(a.name) || itemEnabled.includes(a.name)
+        documentaryEnabled.includes(name) || itemEnabled.includes(name)
           ? 'live_api:2026-10-06; docs/consultas-pncp.md'
-          : ['tipos_item', 'situacoes_item'].includes(a.name)
+          : ['tipos_item', 'situacoes_item'].includes(name)
             ? 'live_api:2026-10-05; docs/consultas-pncp.md'
-            : previouslyEnabled.includes(a.name) || isReserved
+            : previouslyEnabled.includes(name) || capability.reserved
               ? 'supplied_reference:2.0.0'
-              : 'portal_bundle:buildCurrentQueryParams; automated_integration_tests; docs/consultas-pncp.md',
-      reason: enabled ? null : 'Tipo documental ainda não implementado.'
+              : 'portal_bundle:buildCurrentQueryParams; automated_integration_tests; docs/consultas-pncp.md'
     };
   });
 }

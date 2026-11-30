@@ -1,7 +1,7 @@
 import { isCnpj } from './cnpj.js';
 import { assert, checkKeys } from './errors.js';
 import { isPlainObject } from './adapter.js';
-import { capabilities, reserved, documentStatuses, documentOrders, MAX_QUERY_TEXT } from './schema.js';
+import { filterCapabilities, reserved, documentStatuses, documentOrders, MAX_QUERY_TEXT } from './schema.js';
 
 export function validateDocumentType(type) {
   assert(Object.hasOwn(documentStatuses, type), 'DOCUMENT_TYPE_UNAVAILABLE', 'Escolha edital, ata ou contrato.', 409);
@@ -10,7 +10,8 @@ export function validateDocumentType(type) {
 export function validateDomains(type, normatives, field, config) {
   validateDocumentType(type);
   assert(
-    !field || capabilities(config).some(c => !c.reserved && c.name === field && c.domain && c.documents.includes(type)),
+    !field ||
+      filterCapabilities(config).some(c => !c.reserved && c.name === field && c.domain && c.documents.includes(type)),
     'INVALID_DOMAIN_FIELD',
     'Campo de domínio não disponível para o tipo documental.'
   );
@@ -27,7 +28,7 @@ export function validateDomains(type, normatives, field, config) {
 export function validateSuggest(type, field, text, size, config) {
   validateDocumentType(type);
   assert(
-    capabilities(config).some(
+    filterCapabilities(config).some(
       c =>
         !c.reserved &&
         c.name === field &&
@@ -106,7 +107,7 @@ export function validateFilters(filters, config, documentType = 'edital') {
   assert(isPlainObject(filters), 'INVALID_TYPE', 'pncp_filters deve ser um objeto.');
   for (const name of Object.keys(filters))
     assert(!reserved.includes(name), 'RESERVED_PARAMETER', `${name} é reservado ao adaptador.`);
-  const caps = capabilities(config);
+  const caps = filterCapabilities(config);
   checkKeys(
     filters,
     caps.filter(c => !c.reserved).map(c => c.name),
