@@ -10,11 +10,13 @@ import { parsePresets, presetSearch, readSearch } from '../public/search-library
 import {
   checkCors,
   checkDescendingValue,
+  checkDocumentDetail,
+  checkFilterDomains,
   checkFilterSample,
   checkTemporalStatus,
   expect,
   fmt,
-  probePncp,
+  probePncpStatus,
   runChecks
 } from './pncp-contract-checks.js';
 
@@ -32,13 +34,31 @@ const total = async (type, q = '', pncp_filters = {}, extra = {}) =>
 const schema = await call('schema', {});
 const recent = new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10);
 
-for (const [label, path] of [
-  ['busca', '/api/search?tipos_documento=edital&status=todos&ordenacao=-data&pagina=1&tam_pagina=10'],
-  ['filtros', '/api/search/filters?tipos_documento=edital'],
-  ['detalhes da compra', '/api/consulta/v1/orgaos/00394452000103/compras/2026/21678'],
-  ['detalhes do contrato', '/api/pncp/v1/orgaos/10870883000144/contratos/2021/30']
+// Documentos públicos de referência, os mesmos da página de diagnóstico.
+const documents = [
+  { type: 'edital', cnpj: '00394452000103', ano: '2026', sequencial: '21678' },
+  { type: 'ata', cnpj: '88585518000185', ano: '2026', sequencial_compra: '469', sequencial: '1' },
+  { type: 'contrato', cnpj: '10870883000144', ano: '2021', sequencial: '30' }
+];
+for (const [label, run] of [
+  [
+    'busca',
+    async (service, signal) => {
+      const { data } = await service.execute({ document_type: 'edital', size: 10 }, signal);
+      expect(data.length, 'busca sem documentos na amostra');
+    }
+  ],
+  ['filtros', async (service, signal) => checkFilterDomains(await service.domains('edital', null, signal))],
+  [
+    'detalhes da compra',
+    async (service, signal) => checkDocumentDetail(await service.documentDetails(documents[0], signal))
+  ],
+  [
+    'detalhes do contrato',
+    async (service, signal) => checkDocumentDetail(await service.documentDetails(documents[2], signal))
+  ]
 ])
-  check(`CORS em ${label} a partir da origem publicada`, () => checkCors(path, { signal }));
+  check(`CORS em ${label} a partir da origem publicada`, () => checkCors(run, { signal }));
 
 for (const type of ['edital', 'ata', 'contrato']) {
   check(`Busca e colunas padrão de ${type}`, async () => {
@@ -128,10 +148,7 @@ check('Buscas prontas abaixo da janela de 10.000 resultados', async () => {
 
 check('Listas de filtros e catálogos', async () => {
   const domains = await call('domains', { type: 'edital' });
-  const missing = ['modalidades', 'situacoes', 'ufs', 'item_tipos', 'item_situacoes'].filter(
-    name => !domains.filters[name]?.length
-  );
-  expect(!missing.length, `listas vazias ou ausentes: ${missing.join(', ')}`);
+  checkFilterDomains(domains);
   const paises = await call('domains', { type: 'edital', field: 'paises_fornecedor' });
   expect(
     paises.filters.paises_fornecedor?.some(option => option.id === 'BRA'),
@@ -141,13 +158,13 @@ check('Listas de filtros e catálogos', async () => {
 });
 
 check('Sugestões exigem três caracteres e usam IDs do IBGE nos municípios', async () => {
-  const short = await probePncp(
+  const status = await probePncpStatus(
     'https://pncp.gov.br/api/search/suggest?tipos_documento=edital&campo=orgaos&q=un&tam_pagina=5',
     { signal }
   );
   expect(
-    short.status === 400,
-    `com dois caracteres o PNCP respondeu ${short.status}; a busca local de municípios e os recentes supõem 400`
+    status === 400,
+    `com dois caracteres o PNCP respondeu ${status}; a busca local de municípios e os recentes supõem 400`
   );
   const organs = await call('suggest', { type: 'edital', field: 'orgaos', q: 'universidade', size: 5 });
   expect(organs.items.length > 0, 'sem sugestões de órgãos');
@@ -160,22 +177,10 @@ check('Sugestões exigem três caracteres e usam IDs do IBGE nos municípios', a
   return `${organs.items.length} órgãos; Brasília 5300108`;
 });
 
-// Documentos públicos de referência, os mesmos da página de diagnóstico.
-const documents = [
-  { type: 'edital', cnpj: '00394452000103', ano: '2026', sequencial: '21678' },
-  { type: 'ata', cnpj: '88585518000185', ano: '2026', sequencial_compra: '469', sequencial: '1' },
-  { type: 'contrato', cnpj: '10870883000144', ano: '2021', sequencial: '30' }
-];
 for (const document of documents)
-  check(`Detalhes de ${document.type} de referência`, async () => {
-    const detail = await call('documentDetails', { document });
-    const filled = detail.fields.filter(
-      field => field.value !== null && field.value !== undefined && field.value !== ''
-    );
-    expect(filled.length >= 10, `detalhes com só ${filled.length} campos preenchidos`);
-    expect(detail.objeto, 'detalhes sem objeto');
-    return `${filled.length} campos preenchidos`;
-  });
+  check(`Detalhes de ${document.type} de referência`, async () =>
+    checkDocumentDetail(await call('documentDetails', { document }))
+  );
 check('Itens de edital de referência', async () => {
   const items = await call('details', { document: documents[0], page: 1, size: 10 });
   expect(items.data.length > 0 && items.total_items > 0, 'sem itens');

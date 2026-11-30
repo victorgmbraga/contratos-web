@@ -1,8 +1,12 @@
 import { AppError } from '../src/errors.js';
+import { browserSettings } from '../src/browser/client.js';
 import { delay } from '../src/operation.js';
-import { compareDecimal } from '../src/validation.js';
+import { PncpClient } from '../src/pncp-core.js';
+import { QueryService } from '../src/query-core.js';
+import { compareDecimal, validDate } from '../src/validation.js';
 
 const unavailableCodes = new Set(['PNCP_UNAVAILABLE', 'PNCP_TIMEOUT', 'PNCP_TRANSPORT_ERROR', 'OPERATION_TIMEOUT']);
+const probeTimeoutSeconds = 15;
 
 export async function retryCheck(check, { signal, wait = delay } = {}) {
   let outcome;
@@ -97,44 +101,96 @@ export async function checkDescendingValue(call, type) {
   return `${order}: ${detail}, em ordem decrescente`;
 }
 
-export async function probePncp(url, { signal, fetcher = fetch, origin }) {
+async function probePncp(url, { signal, fetcher = fetch, origin }) {
+  signal.throwIfAborted();
   let response;
   try {
     response = await fetcher(url, {
-      signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+      signal,
       credentials: 'omit',
       cache: 'no-store',
       redirect: 'manual',
       headers: { Accept: 'application/json', ...(origin && { Origin: origin }) }
     });
   } catch (error) {
-    signal.throwIfAborted();
     throw new AppError('PNCP_UNAVAILABLE', `Falha de transporte na sondagem (${error.cause?.code ?? error.name}).`);
   }
-  await response.body?.cancel().catch(() => {});
-  if (response.status === 429 || response.status >= 500)
+  if (response.status === 429 || response.status >= 500) {
+    await response.body?.cancel().catch(() => {});
     throw new AppError('PNCP_UNAVAILABLE', `PNCP retornou HTTP ${response.status} na sondagem.`);
+  }
   return response;
 }
 
-export async function checkCors(path, { signal, fetcher }) {
+export async function probePncpStatus(url, { signal }) {
+  const response = await probePncp(url, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(probeTimeoutSeconds * 1000)])
+  });
+  await response.body?.cancel().catch(() => {});
+  return response.status;
+}
+
+export async function checkCors(run, { signal, fetcher }) {
   const origin = 'https://contratos-web.net.br';
-  const response = await probePncp(`https://pncp.gov.br${path}`, { signal, fetcher, origin });
-  const allowed = response.headers.get('Access-Control-Allow-Origin');
-  expect(
-    allowed === '*' || allowed === origin,
-    `HTTP ${response.status}: Access-Control-Allow-Origin ${allowed === null ? 'ausente' : `inválido (${allowed})`} para ${origin}`
+  const config = browserSettings({ PNCP_MAX_RETRIES: 0, PNCP_READ_TIMEOUT_SECONDS: probeTimeoutSeconds });
+  let detail;
+  const client = new PncpClient(config, {
+    fetcher: async (url, { signal: requestSignal }) => {
+      const response = await probePncp(url, { signal: requestSignal, fetcher, origin });
+      const allowed = response.headers.get('Access-Control-Allow-Origin');
+      const validOrigin = allowed === '*' || allowed === origin;
+      if (!validOrigin || !response.ok) {
+        await response.body?.cancel().catch(() => {});
+        const message = validOrigin
+          ? `${new URL(url).pathname} com Origin ${origin}`
+          : `Access-Control-Allow-Origin ${allowed === null ? 'ausente' : `inválido (${allowed})`} para ${origin}`;
+        throw new AppError('INVALID_UPSTREAM', `HTTP ${response.status}: ${message}`, 502);
+      }
+      detail = `HTTP ${response.status}, Access-Control-Allow-Origin ${allowed}`;
+      return response;
+    }
+  });
+  await run(new QueryService(config, client), signal);
+  return detail;
+}
+
+export function checkFilterDomains({ filters }) {
+  const missing = ['modalidades', 'situacoes', 'ufs', 'item_tipos', 'item_situacoes'].filter(
+    name => !filters[name]?.length
   );
-  expect(response.ok, `HTTP ${response.status} em ${path} com Origin ${origin}`);
-  return `HTTP ${response.status}, Access-Control-Allow-Origin ${allowed}`;
+  expect(!missing.length, `listas vazias ou ausentes: ${missing.join(', ')}`);
+}
+
+export function checkDocumentDetail({ fields, objeto }) {
+  const filled = fields.filter(field => field.value !== null && field.value !== undefined && field.value !== '');
+  expect(filled.length >= 10, `detalhes com só ${filled.length} campos preenchidos`);
+  expect(objeto, 'detalhes sem objeto');
+  return `${filled.length} campos preenchidos`;
 }
 
 export function checkFilterSample({ data, total }, base, filters) {
   expect(total > 0 && total < base, `${fmt(total)} de ${fmt(base)}: o filtro não restringiu`);
-  if (filters.ufs) {
-    expect(data.length > 0, 'PNCP informou resultados de UF sem devolver a amostra.');
-    const divergent = data.find(row => !filters.ufs.includes(row.uf));
-    expect(!divergent, `UF esperada ${filters.ufs.join(', ')}; recebida ${divergent?.uf ?? 'ausente'}.`);
+  const { ufs, srp, data_publicacao_inicio: since, valor_total_estimado_min: minimum } = filters;
+  if (ufs || srp !== undefined || since || minimum !== undefined)
+    expect(data.length > 0, 'PNCP informou resultados do filtro sem devolver a amostra.');
+  for (const row of data) {
+    if (ufs) expect(ufs.includes(row.uf), `UF esperada ${ufs.join(', ')}; recebida ${row.uf ?? 'ausente'}.`);
+    if (srp !== undefined) expect(row.srp === srp, `SRP esperado ${srp}; recebido ${row.srp ?? 'ausente'}.`);
+    if (since) {
+      const publication = row.data_publicacao_pncp;
+      const date = publication?.slice(0, 10);
+      expect(
+        validDate(date) && !Number.isNaN(Date.parse(publication)) && date >= since,
+        `Publicação a partir de ${since}; recebida ${publication ?? 'ausente'}.`
+      );
+    }
+    if (minimum !== undefined) {
+      const value = row.valor_total_estimado;
+      expect(
+        value != null && compareDecimal(value, minimum) >= 0,
+        `Valor estimado mínimo ${minimum}; recebido ${value ?? 'ausente'}.`
+      );
+    }
   }
   return `${fmt(total)} de ${fmt(base)}`;
 }

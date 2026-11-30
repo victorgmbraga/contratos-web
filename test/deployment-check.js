@@ -55,20 +55,23 @@ export async function verifyDeployment({
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       for (const { path, digest } of expected) {
-        const address = new URL(path === 'index.html' ? './' : path, base);
-        address.searchParams.set('deploy-check', `${revision}-${attempt}`);
-        const response = await fetcher(address, {
-          cache: 'no-store',
-          redirect: 'error',
-          signal: AbortSignal.timeout(10000)
-        });
-        if (response.status !== 200) throw new Error(`${path}: HTTP ${response.status}`);
-        const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-        const accepted = types[extname(path)];
-        if (accepted && !accepted.includes(mime))
-          throw new Error(`${path}: Content-Type inesperado (${mime || 'ausente'})`);
-        const published = hash(Buffer.from(await response.arrayBuffer()));
-        if (published !== digest) throw new Error(`${path}: conteúdo publicado difere do build validado`);
+        for (const tagged of [true, false]) {
+          const address = new URL(path === 'index.html' ? './' : path, base);
+          if (tagged) address.searchParams.set('deploy-check', `${revision}-${attempt}`);
+          const label = tagged ? path : `${path} (URL normal)`;
+          const response = await fetcher(address, {
+            cache: tagged ? 'no-store' : 'default',
+            redirect: 'error',
+            signal: AbortSignal.timeout(10000)
+          });
+          if (response.status !== 200) throw new Error(`${label}: HTTP ${response.status}`);
+          const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+          const accepted = types[extname(path)];
+          if (accepted && !accepted.includes(mime))
+            throw new Error(`${label}: Content-Type inesperado (${mime || 'ausente'})`);
+          const published = hash(Buffer.from(await response.arrayBuffer()));
+          if (published !== digest) throw new Error(`${label}: conteúdo publicado difere do build validado`);
+        }
       }
       log(`Deploy verificado: ${expected.length} arquivos correspondem ao build ${revision}.`);
       return { files: expected.length, attempt };

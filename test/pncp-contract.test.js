@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import captures from './fixtures/pncp-options.json' with { type: 'json' };
 import { createRuntime } from '../src/browser/runtime.js';
 import { AppError } from '../src/errors.js';
@@ -9,6 +10,8 @@ import { config, document, service as queryFixture } from './helpers.js';
 import {
   checkCors,
   checkDescendingValue,
+  checkDocumentDetail,
+  checkFilterDomains,
   checkFilterSample,
   checkTemporalStatus,
   retryCheck,
@@ -244,14 +247,21 @@ test('PNCP-CONTRACT-07: o prazo cancela a espera da próxima tentativa', { timeo
   assert.deepEqual(result, { status: 'inconclusiva', detail: 'Prazo global esgotado.' });
 });
 
-test('PNCP-CONTRACT-08: CORS distingue ausência de permissão de indisponibilidade', async t => {
+test('PNCP-CONTRACT-08: CORS valida a resposta de busca e distingue indisponibilidade', async t => {
   const origin = 'https://contratos-web.net.br';
-  for (const [name, header, httpStatus, expected, detail] of [
+  const search = JSON.stringify({ items: [document(1)], total: 1 });
+  for (const [name, header, httpStatus, expected, detail, body = search, type = 'application/json'] of [
     ['origem publicada', origin, 200, 'ok', /HTTP 200/],
     ['qualquer origem sem credenciais', '*', 200, 'ok', /HTTP 200/],
     ['resposta sem ACAO', null, 200, 'falhou', /Access-Control-Allow-Origin ausente/],
     ['origem diferente', 'https://pncp.gov.br', 200, 'falhou', /Access-Control-Allow-Origin inválido/],
     ['cabeçalho duplicado', '*, *', 200, 'falhou', /Access-Control-Allow-Origin inválido/],
+    ['HTML com ACAO válido', origin, 200, 'falhou', /conteúdo diferente de JSON/, '<html>erro</html>', 'text/html'],
+    ['HTML anunciado como JSON', origin, 200, 'falhou', /JSON inválido/, '<html>erro</html>'],
+    ['JSON de busca sem items', origin, 200, 'falhou', /não contém items válidos/, '{}'],
+    ['HTTP 204 com ACAO válido', origin, 204, 'falhou', /204 sem conteúdo/, null],
+    ['HTTP 403 com ACAO válido', origin, 403, 'falhou', /HTTP 403/],
+    ['HTTP 500 sem ACAO', null, 500, 'indisponível', /HTTP 500/],
     ['HTTP 503 sem ACAO', null, 503, 'indisponível', /HTTP 503/],
     ['HTTP 429 sem ACAO', null, 429, 'indisponível', /HTTP 429/],
     ['falha de rede', null, null, 'indisponível', /Falha de transporte/]
@@ -260,14 +270,14 @@ test('PNCP-CONTRACT-08: CORS distingue ausência de permissão de indisponibilid
       const requests = [];
       const outcome = await retryCheck(
         () =>
-          checkCors('/api/search', {
+          checkCors((service, signal) => service.execute({ document_type: 'edital', size: 10 }, signal), {
             signal,
             fetcher: async (url, init) => {
               requests.push([new URL(url), init]);
               if (httpStatus === null) throw new TypeError('fetch failed');
-              return new Response('{}', {
+              return new Response(body, {
                 status: httpStatus,
-                headers: header === null ? {} : { 'Access-Control-Allow-Origin': header }
+                headers: { 'Content-Type': type, ...(header !== null && { 'Access-Control-Allow-Origin': header }) }
               });
             }
           }),
@@ -279,6 +289,13 @@ test('PNCP-CONTRACT-08: CORS distingue ausência de permissão de indisponibilid
       for (const [url, init] of requests) {
         assert.equal(url.origin, 'https://pncp.gov.br');
         assert.equal(url.pathname, '/api/search');
+        assert.deepEqual(Object.fromEntries(url.searchParams), {
+          tipos_documento: 'edital',
+          status: 'todos',
+          ordenacao: '-data',
+          pagina: '1',
+          tam_pagina: '10'
+        });
         assert.equal(init.method ?? 'GET', 'GET');
         assert.equal(init.headers.Origin, origin);
         assert.equal(init.credentials, 'omit');
@@ -287,18 +304,39 @@ test('PNCP-CONTRACT-08: CORS distingue ausência de permissão de indisponibilid
   }
 });
 
-test('PNCP-CONTRACT-09: o prazo cancela a sondagem direta de CORS', async () => {
-  const deadline = new AbortController();
-  const reason = new Error('Prazo global esgotado.');
-  const probing = checkCors('/api/search/filters?tipos_documento=edital', {
-    signal: deadline.signal,
-    fetcher: async (_url, { signal }) =>
-      new Promise((_, reject) => {
-        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-      })
-  });
-  deadline.abort(reason);
-  await assert.rejects(probing, error => error === reason);
+test('PNCP-CONTRACT-09: o prazo cancela a sondagem direta de CORS', async t => {
+  for (const phase of ['requisição', 'leitura']) {
+    await t.test(phase, { timeout: 1000 }, async () => {
+      const deadline = new AbortController();
+      const reason = new Error('Prazo global esgotado.');
+      const expire = () => queueMicrotask(() => deadline.abort(reason));
+      let cancelled = false;
+      const probing = checkCors((service, signal) => service.domains('edital', null, signal), {
+        signal: deadline.signal,
+        fetcher: async (_url, { signal }) => {
+          if (phase === 'requisição')
+            return new Promise((_, reject) => {
+              signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+              expire();
+            });
+          const body = new ReadableStream(
+            {
+              pull: expire,
+              cancel() {
+                cancelled = true;
+              }
+            },
+            { highWaterMark: 0 }
+          );
+          return new Response(body, {
+            headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
+          });
+        }
+      });
+      await assert.rejects(probing, error => error === reason);
+      if (phase === 'leitura') assert.equal(cancelled, true);
+    });
+  }
 });
 
 test('PNCP-CONTRACT-10: filtro de UF confere cada linha além da redução do total', () => {
@@ -310,4 +348,95 @@ test('PNCP-CONTRACT-10: filtro de UF confere cada linha além da redução do to
   );
   assert.throws(() => checkFilterSample({ total: 8, data: [] }, 20, filters), /sem devolver a amostra/);
   assert.throws(() => checkFilterSample({ total: 20, data: [{ uf: 'DF' }] }, 20, filters), /não restringiu/);
+});
+
+test('PNCP-CONTRACT-11: CORS confere as listas e a identidade e os campos dos detalhes nativos', async t => {
+  const purchase = { type: 'edital', cnpj: '00394452000103', ano: '2026', sequencial: '21678' };
+  const contract = { type: 'contrato', cnpj: '87711503000153', ano: '2025', sequencial: '50' };
+  const [purchaseBody, contractBody] = await Promise.all(
+    ['edital-detail.json', 'contrato-detail.json'].map(name =>
+      readFile(new URL(`./fixtures/pncp-live/${name}`, import.meta.url), 'utf8')
+    )
+  );
+  const filtersBody = JSON.stringify({
+    filters: {
+      ...captures.filters.filters,
+      situacoes: [{ id: '1' }],
+      item_tipos: [{ id: 'S' }],
+      item_situacoes: [{ id: '2' }]
+    }
+  });
+  for (const [path, run, body, wrongBody, expected] of [
+    [
+      '/api/search/filters',
+      async (service, signal) => checkFilterDomains(await service.domains('edital', null, signal)),
+      filtersBody,
+      '{"filters":{}}',
+      /listas vazias ou ausentes/
+    ],
+    [
+      '/api/consulta/v1/orgaos/00394452000103/compras/2026/21678',
+      async (service, signal) => checkDocumentDetail(await service.documentDetails(purchase, signal)),
+      purchaseBody,
+      contractBody,
+      /outro documento/
+    ],
+    [
+      '/api/pncp/v1/orgaos/87711503000153/contratos/2025/50',
+      async (service, signal) => checkDocumentDetail(await service.documentDetails(contract, signal)),
+      contractBody,
+      '{"numeroControlePNCP":"87711503000153-2-000050/2025"}',
+      /campos preenchidos/
+    ]
+  ]) {
+    await t.test(path, async ({ signal }) => {
+      const check = text =>
+        checkCors(run, {
+          signal,
+          fetcher: async (url, init) => {
+            assert.equal(new URL(url).pathname, path);
+            assert.equal(init.headers.Origin, 'https://contratos-web.net.br');
+            return new Response(text, {
+              headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
+            });
+          }
+        });
+      assert.match(await check(body), /HTTP 200/);
+      await assert.rejects(check(wrongBody), expected);
+    });
+  }
+});
+
+test('PNCP-CONTRACT-12: SRP, publicação e valor mínimo conferem toda a amostra', () => {
+  for (const [filters, field, valid, invalid, expected] of [
+    [{ srp: true }, 'srp', true, false, /SRP esperado true/],
+    [{ srp: false }, 'srp', false, true, /SRP esperado false/],
+    [
+      { data_publicacao_inicio: '2026-09-30' },
+      'data_publicacao_pncp',
+      '2026-09-30T10:00:00.742072895',
+      '2026-09-29T23:59:59',
+      /Publicação a partir de 2026-09-30/
+    ],
+    [
+      { data_publicacao_inicio: '2026-09-30' },
+      'data_publicacao_pncp',
+      '2026-10-01',
+      '2026-09-31',
+      /Publicação a partir de 2026-09-30/
+    ],
+    [
+      { valor_total_estimado_min: '9007199254740993.02' },
+      'valor_total_estimado',
+      '9007199254740993.020',
+      '9007199254740993.01',
+      /Valor estimado mínimo 9007199254740993\.02/
+    ]
+  ]) {
+    const row = { [field]: valid };
+    assert.equal(checkFilterSample({ total: 8, data: [row] }, 20, filters), '8 de 20');
+    for (const value of [invalid, null])
+      assert.throws(() => checkFilterSample({ total: 8, data: [row, { [field]: value }] }, 20, filters), expected);
+    assert.throws(() => checkFilterSample({ total: 8, data: [] }, 20, filters), /sem devolver a amostra/);
+  }
 });
