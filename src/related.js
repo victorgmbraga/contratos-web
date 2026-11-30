@@ -25,13 +25,16 @@ function portalLink(kind, cnpj, year, sequence, purchaseSequence = null) {
   return `https://pncp.gov.br/app/${kind}/${cnpj}/${year}/${kind === 'atas' ? `${BigInt(purchaseSequence)}/` : ''}${BigInt(sequence)}`;
 }
 export function projectRelated(resource, record, purchase) {
-  if (resource === 'arquivos')
+  if (resource === 'arquivos') {
+    const sequence = text(record, 'sequencialDocumento');
     return {
       titulo: text(record, 'titulo'),
       tipo: text(record, 'tipoDocumentoNome'),
       data_publicacao: text(record, 'dataPublicacaoPncp'),
-      url: safeFileLink(text(record, 'url'))
+      url: safeFileLink(text(record, 'url')),
+      sequencialDocumento: positive(sequence) ? sequence : undefined
     };
+  }
   if (resource === 'historico')
     return {
       evento:

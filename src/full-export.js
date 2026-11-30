@@ -233,20 +233,20 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
           )
         );
         const hasChildren = type === 'contrato' && childResources.includes(resource);
-        if (hasChildren) {
+        if (hasChildren || resource === 'arquivos') {
           const seen = new Set();
           for (const record of records) {
-            if (!record.sequencial) continue;
-            const sequence = record.sequencial.replace(/^0+/, '');
+            const identity = (record.sequencial ?? record.sequencialDocumento)?.replace(/^0+/, '') || record.url;
+            if (!identity) continue;
             assert(
-              !seen.has(sequence),
+              !seen.has(identity),
               'SOURCE_CHANGED',
-              'O PNCP retornou um sequencial duplicado na listagem. Repita a consulta.',
+              'O PNCP retornou um registro duplicado na listagem. Repita a consulta.',
               409,
               {},
               true
             );
-            seen.add(sequence);
+            seen.add(identity);
           }
         }
         entry.listagens[resource] = records;

@@ -92,7 +92,9 @@ test('FULL-02: atas e contratos trazem registros filhos e os links dos arquivos 
   assert(doc.listagens.empenhos.every(record => !record.sequencial || Array.isArray(record.detalhe)));
   const term = doc.listagens.termos.find(record => record.sequencial);
   assert(term?.arquivos.length > 0);
-  assert(doc.arquivos.some(file => file.origem === `termos/${term.sequencial}` && file.url));
+  const termFile = term.arquivos[0];
+  assert(doc.listagens.arquivos.some(file => file.sequencialDocumento === termFile.sequencialDocumento));
+  assert(doc.arquivos.some(file => file.origem === `termos/${term.sequencial}` && file.url === termFile.url));
 });
 
 test('FULL-03: limite de 100 documentos é conferido antes de qualquer detalhe', async () => {
@@ -172,6 +174,7 @@ test('FULL-08: resumo distingue arquivos listados de links disponíveis', async 
         ? Response.json(
             Array.from({ length: 12 }, (_, index) => ({
               titulo: 'Arquivo de teste',
+              sequencialDocumento: index + 1,
               url: index % 2 ? null : 'https://pncp.gov.br/arquivo'
             }))
           )
@@ -367,6 +370,51 @@ test('FULL-15: exporta todas as páginas de anexos com total estável e sinaliza
       assert.deepEqual(entry.erros, []);
       assert.equal(entry.arquivos.length, 102);
       assert.equal(entry.arquivos.at(-1).titulo, 'Arquivo 102');
+    }
+  }
+});
+
+test('exportação detecta anexos repetidos com total estável e aceita títulos iguais', async () => {
+  for (const duplicate of [null, 'sequencialDocumento', 'url']) {
+    const { service, requests } = demoService({
+      fail: url => {
+        if (url.pathname === '/api/search') return Response.json({ items: demoDocuments.slice(0, 1), total: 1 });
+        if (url.pathname.endsWith('/arquivos/quantidade')) return Response.json(51);
+        if (!url.pathname.endsWith('/arquivos')) return null;
+        const first = url.searchParams.get('pagina') === '1';
+        return Response.json(
+          Array.from({ length: first ? 50 : 1 }, (_, index) => {
+            const number = first ? index + 1 : 51;
+            return {
+              titulo: 'Anexo.pdf',
+              sequencialDocumento: duplicate === 'url' ? undefined : !first && duplicate ? '0001' : number,
+              url: `https://pncp.gov.br/arquivos/${!first && duplicate === 'url' ? 1 : number}`
+            };
+          })
+        );
+      }
+    });
+
+    const result = await run(service);
+    const json = exportJson(result);
+    const [entry] = json.documentos;
+    assert.deepEqual(
+      requests.filter(url => url.pathname.endsWith('/arquivos')).map(url => url.searchParams.get('pagina')),
+      ['1', '2']
+    );
+    assert(entry.listagens.historico.length > 0);
+    if (duplicate) {
+      assert(!Object.hasOwn(entry.listagens, 'arquivos'));
+      assert.deepEqual(entry.arquivos, []);
+      assert.deepEqual(
+        entry.erros.map(({ secao, codigo }) => [secao, codigo]),
+        [['arquivos', 'SOURCE_CHANGED']]
+      );
+      assert.equal(json.resumo.erros, 1);
+    } else {
+      assert.deepEqual(entry.erros, []);
+      assert.equal(entry.arquivos.length, 51);
+      assert.equal(entry.listagens.arquivos.at(-1).sequencialDocumento, '51');
     }
   }
 });

@@ -389,6 +389,30 @@ test('DOCUMENTS-25: instrumentos de cobrança reutilizam a lista não paginada e
   assert.equal(second.pagination_source, 'local_slice');
 });
 
+test('instrumentos de cobrança permitem refazer a consulta quando uma página do cache é inválida', async () => {
+  const records = Array.from({ length: 12 }, (_, i) => ({ sequencialInstrumentoCobranca: i + 1 }));
+  records[10].valorTotal = 'inválido';
+  const f = fixture(() => json(records));
+  const load = page => f.service.documentRelated(contract, 'instrumentocobranca', page, 10);
+
+  assert.equal((await load(1)).data.length, 10);
+  await assert.rejects(load(2), { code: 'INVALID_UPSTREAM' });
+  assert.equal(f.requests.length, 1);
+
+  records[10].valorTotal = '10.00';
+  const second = await load(2);
+  assert.equal(second.page, 2);
+  assert.equal(second.total, 12);
+  assert.equal(second.pagination_source, 'local_slice');
+  assert.deepEqual(
+    second.data.map(record => record.sequencial),
+    ['11', '12']
+  );
+  assert.equal(second.data[0].fields.find(field => field.field === 'valorTotal').value, '10.00');
+  assert.equal((await load(1)).data.length, 10);
+  assert.equal(f.requests.length, 2);
+});
+
 test('DOCUMENTS-08: vazios, falhas, formato e contagens não são confundidos', async () => {
   const noContent = fixture(u => (u.pathname.endsWith('/quantidade') ? json(0) : new Response(null, { status: 204 })));
   for (const [d, resources] of [
@@ -413,10 +437,11 @@ test('DOCUMENTS-08: vazios, falhas, formato e contagens não são confundidos', 
     { data: {}, totalRegistros: 0 }
   ])
     await assert.rejects(fixture(() => json(payload)).service.documentRelated(ata, 'partesenvolvidas', 1, 10));
-  await assert.rejects(
-    fixture(() => json({})).service.documentRelated(contract, 'instrumentocobranca', 1, 10),
-    e => e.code === 'INVALID_UPSTREAM'
-  );
+  for (const payload of [{}, false, 0, ''])
+    await assert.rejects(
+      fixture(() => json(payload)).service.documentRelated(contract, 'instrumentocobranca', 1, 10),
+      e => e.code === 'INVALID_UPSTREAM'
+    );
   await assert.rejects(noContent.service.documentRelated(ata, 'termos', 1, 10), e => e.code === 'NOT_FOUND');
 });
 
@@ -495,6 +520,27 @@ test('DOCUMENTS-09: detalhes dos filhos e arquivos de termos usam o sequencial c
     [contract, 'termos', '../1']
   ])
     await assert.rejects(f.service.contractChild(d, res, seq), e => e.code === 'NOT_FOUND');
+});
+
+test('detalhes de empenhos e instrumentos rejeitam sequenciais retornados incompatíveis', async () => {
+  for (const [resource, field] of [
+    ['empenhos', 'sequencialEmpenho'],
+    ['instrumentocobranca', 'sequencialInstrumentoCobranca']
+  ]) {
+    for (const value of [3, '0003']) {
+      const f = fixture(() => json({ [field]: value }));
+      const detail = await f.service.contractChild(contract, resource, '003');
+      assert.equal(detail.fields.find(entry => entry.field === field).value, String(value));
+    }
+    for (const value of [8, '3.0', null, true, {}, '9007199254740993']) {
+      const f = fixture(() => json({ [field]: value }));
+      await assert.rejects(f.service.contractChild(contract, resource, '3'), {
+        code: 'INVALID_UPSTREAM',
+        status: 502,
+        details: { field }
+      });
+    }
+  }
 });
 
 test('DOCUMENTS-11: demonstração fornece detalhes, registros e vínculos completos de atas e contratos', async () => {

@@ -15,6 +15,20 @@ import { delay } from './operation.js';
 export { delay, operation } from './operation.js';
 export const UNPAGED_CACHE_TTL = 30_000;
 const MAX_RETRY_AFTER_MS = 300_000;
+const childSequenceFields = {
+  termos: 'sequencialTermoContrato',
+  empenhos: 'sequencialEmpenho',
+  instrumentocobranca: 'sequencialInstrumentoCobranca'
+};
+function checkSequence(record, field, expected) {
+  assert(
+    record == null || !Object.hasOwn(record, field) || scalarText(record[field])?.replace(/^0+/, '') === expected,
+    'INVALID_UPSTREAM',
+    'Sequencial inválido ou divergente na resposta do PNCP.',
+    502,
+    { field }
+  );
+}
 
 export function serializeSearch(query, page, size) {
   const params = new URLSearchParams({
@@ -460,13 +474,7 @@ export class PncpClient {
       502
     );
     return (result || []).map(record => {
-      assert(
-        !Object.hasOwn(record, 'numeroItem') || scalarText(record.numeroItem)?.replace(/^0+/, '') === String(item),
-        'INVALID_UPSTREAM',
-        'Número do item inválido ou divergente na resposta do PNCP.',
-        502,
-        { field: 'numeroItem' }
-      );
+      checkSequence(record, 'numeroItem', String(item));
       return projectItemResult(record);
     });
   }
@@ -569,19 +577,15 @@ export class PncpClient {
       assert(page <= Math.max(1, Math.ceil(total / size)), 'PAGE_OUT_OF_RANGE', 'Página além da listagem atual.', 422, {
         last_page: Math.max(1, Math.ceil(total / size))
       });
-    const params = new URLSearchParams({ pagina: String(page), tamanhoPagina: String(size) }),
-      cacheKey = unpaged
-        ? `${document.type}:${document.cnpj}:${document.ano}:${document.sequencial}:${resource}`
-        : null;
-    let cached = null;
-    if (cacheKey) {
-      const entry = this.unpagedCache.get(cacheKey);
-      if (entry && Date.now() - entry.at < UNPAGED_CACHE_TTL) cached = entry.data;
-      else if (entry) this.unpagedCache.delete(cacheKey);
+    let cached = unpaged ? this.unpagedCache.get(path) : undefined;
+    if (cached && Date.now() - cached.at >= UNPAGED_CACHE_TTL) {
+      this.unpagedCache.delete(path);
+      cached = undefined;
     }
     let result;
     // Contract history counts can underreport even zero; always inspect the requested page.
-    if (cached === null) {
+    if (!cached) {
+      const params = new URLSearchParams({ pagina: String(page), tamanhoPagina: String(size) });
       try {
         result = total === 0 && !contractHistory ? [] : await this.get(unpaged ? path : `${path}?${params}`, op, true);
       } catch (error) {
@@ -596,23 +600,17 @@ export class PncpClient {
         result = null;
       }
     }
-    let data = cached !== null ? cached : counted || unpaged ? result || [] : result === null ? [] : result?.data;
-    if (!counted)
-      total = unpaged
-        ? Array.isArray(data)
-          ? data.length
-          : 0
-        : result === null
-          ? 0
-          : integer(result?.totalRegistros, 'Total de registros');
+    const records = cached ? cached.data : result === null ? [] : counted || unpaged ? result : result?.data;
     assert(
-      Array.isArray(data) && data.every(isPlainObject),
+      Array.isArray(records) && records.every(isPlainObject),
       'INVALID_UPSTREAM',
       'Listagem PNCP retornou formato inesperado.',
       502
     );
+    if (!counted)
+      total = unpaged ? records.length : result === null ? 0 : integer(result?.totalRegistros, 'Total de registros');
     assert(
-      !contractHistory || data.length <= size,
+      !contractHistory || records.length <= size,
       'INVALID_UPSTREAM',
       'Histórico PNCP retornou mais registros que o tamanho solicitado.',
       502
@@ -625,27 +623,15 @@ export class PncpClient {
         'PNCP retornou outra página da listagem.',
         502
       );
-    const unpagedData = unpaged ? data : null;
-    if (unpaged) {
-      // A lista não paginada só é baixada na primeira página desta operação.
-      if (cached === null) op.itemCount += data.length;
-      assert(
-        data.length <= this.config.PNCP_MAX_DETAIL_ITEMS && op.itemCount <= this.config.PNCP_MAX_DETAIL_ITEMS,
-        'DETAIL_ITEM_LIMIT',
-        'Limite de registros da operação excedido.',
-        422
-      );
-      data = data.slice((page - 1) * size, page * size);
-    } else {
-      // Limit records received in this operation, not the total available across pages.
-      op.itemCount += data.length;
-      assert(
-        op.itemCount <= this.config.PNCP_MAX_DETAIL_ITEMS,
-        'DETAIL_ITEM_LIMIT',
-        'Limite de registros da operação excedido.',
-        422
-      );
-    }
+    // A lista não paginada é contabilizada integralmente quando baixada.
+    if (!cached) op.itemCount += records.length;
+    assert(
+      Math.max(records.length, op.itemCount) <= this.config.PNCP_MAX_DETAIL_ITEMS,
+      'DETAIL_ITEM_LIMIT',
+      'Limite de registros da operação excedido.',
+      422
+    );
+    const data = unpaged ? records.slice((page - 1) * size, page * size) : records;
     const matches = total !== null && data.length === Math.min(size, Math.max(0, total - (page - 1) * size));
     const unknownTotal = contractHistory && (paginationMode === 'until_empty' || page > pages || !matches);
     if (!unknownTotal) {
@@ -659,28 +645,26 @@ export class PncpClient {
         true
       );
     }
-    const projected = data.map(record => {
-      if (resource === 'partesenvolvidas') return { fields: recordFields(resource, record) };
-      if (['termos', 'empenhos', 'instrumentocobranca'].includes(resource)) {
-        const sequence = scalarText(
-          record[
-            {
-              termos: 'sequencialTermoContrato',
-              empenhos: 'sequencialEmpenho',
-              instrumentocobranca: 'sequencialInstrumentoCobranca'
-            }[resource]
-          ]
-        );
-        return {
-          fields: recordFields(resource, record),
-          sequencial: /^\d+$/.test(sequence || '') && BigInt(sequence) > 0n ? sequence : null
-        };
-      }
-      return projectRelated(resource, record, document);
-    });
+    let projected;
+    try {
+      projected = data.map(record => {
+        if (resource === 'partesenvolvidas') return { fields: recordFields(resource, record) };
+        if (Object.hasOwn(childSequenceFields, resource)) {
+          const sequence = scalarText(record[childSequenceFields[resource]]);
+          return {
+            fields: recordFields(resource, record),
+            sequencial: /^\d+$/.test(sequence || '') && BigInt(sequence) > 0n ? sequence : null
+          };
+        }
+        return projectRelated(resource, record, document);
+      });
+    } catch (error) {
+      if (cached) this.unpagedCache.delete(path);
+      throw error;
+    }
     op.check();
-    if (unpaged && cached === null) {
-      this.unpagedCache.set(cacheKey, { at: Date.now(), data: unpagedData });
+    if (unpaged && !cached) {
+      this.unpagedCache.set(path, { at: Date.now(), data: records });
       if (this.unpagedCache.size > 20) this.unpagedCache.delete(this.unpagedCache.keys().next().value);
     }
     return {
@@ -696,7 +680,7 @@ export class PncpClient {
   async contractChild(document, resource, sequence, op) {
     assert(
       document.type === 'contrato' &&
-        ['termos', 'empenhos', 'instrumentocobranca'].includes(resource) &&
+        Object.keys(childSequenceFields).includes(resource) &&
         typeof sequence === 'string' &&
         sequence.length <= 256 &&
         /^\d+$/.test(sequence) &&
@@ -722,7 +706,9 @@ export class PncpClient {
       );
       return { files: (files || []).map(record => projectRelated('arquivos', record, document)) };
     }
-    return { fields: recordFields(resource, await this.get(path, op)) };
+    const record = await this.get(path, op);
+    checkSequence(record, childSequenceFields[resource], sequence.replace(/^0+/, ''));
+    return { fields: recordFields(resource, record) };
   }
   async close() {}
 }
