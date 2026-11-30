@@ -1,7 +1,7 @@
 import { money, quantity } from './format.js';
 
-// Campos decimais dos filtros no padrão brasileiro: vírgula para decimais e ponto só como
-// separador de milhar. O rascunho e a API usam o decimal canônico com ponto (ex.: "1000.50").
+// Campos decimais dos filtros usam vírgula. Valores e quantidades aceitam ponto de milhar.
+// O rascunho e a API usam o decimal canônico com ponto (ex.: "1000.50").
 
 /** @param {string} name @returns {'money' | 'percent' | 'quantity'} */
 export function decimalKind(name) {
@@ -17,22 +17,6 @@ const messages = {
 };
 
 /**
- * Limpa a digitação e preserva os separadores do percentual para validar o formato.
- * @param {'money' | 'percent' | 'quantity'} kind
- * @param {string} text
- */
-export function sanitizeDecimalInput(kind, text) {
-  const raw = String(text ?? '');
-  if (/[-−()]/.test(raw)) return raw;
-  if (kind === 'percent') return raw.replace(/[^\d.,%\s]/g, '');
-  let body = raw.replace(/[^\d.,]/g, '');
-  const comma = body.indexOf(',');
-  if (comma >= 0) body = body.slice(0, comma + 1) + body.slice(comma + 1).replace(/[,.]/g, '');
-  if (kind === 'money') return /^\s*R\$/.test(raw) && body ? `R$ ${body}` : body;
-  return body;
-}
-
-/**
  * Converte o texto exibido no decimal canônico da API.
  * @param {'money' | 'percent' | 'quantity'} kind
  * @param {string} text
@@ -40,12 +24,12 @@ export function sanitizeDecimalInput(kind, text) {
  */
 export function parseDecimalInput(kind, text) {
   let body = String(text ?? '').trim();
+  if (!body) return { value: undefined };
   if (kind === 'money') body = body.replace(/^R\$\s*/, '');
   if (kind === 'percent') body = body.replace(/\s*%$/, '');
   if (/[-−()]/.test(body)) return { value: undefined, error: 'Informe um valor sem sinal negativo.' };
-  if (!body) return { value: undefined };
-  // Ponto só é aceito como separador de milhar em grupos de três dígitos.
-  const match = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/.exec(body);
+  const format = kind === 'percent' ? /^(\d+)(?:,(\d+))?$/ : /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/;
+  const match = format.exec(body);
   if (!match) return { value: undefined, error: messages[kind] };
   const integer = match[1].replace(/\./g, '');
   return { value: match[2] ? `${integer}.${match[2]}` : integer };
@@ -61,6 +45,6 @@ export function formatDecimalInput(kind, value) {
   const text = String(value);
   if (!/^\d+(?:\.\d+)?$/.test(text)) return text;
   if (kind === 'money') return money(text);
-  if (kind === 'percent') return `${quantity(text)}%`;
+  if (kind === 'percent') return `${quantity(text).replaceAll('.', '')}%`;
   return quantity(text);
 }

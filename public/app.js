@@ -522,10 +522,8 @@ export function createApplicationUI(
     const definition = state.schema.columns.find(column => column.field === field);
     if (!definition) return;
     if (action === 'filter' && (definition.domain || definition.native_range)) return filters.open(definition);
-    if (!definition.native_order?.[action]) return;
-    state.query.order = definition.native_order[action];
-    updateCriteria();
-    return execute();
+    const order = definition.native_order?.[action];
+    if (order) return execute(order);
   }
   function hasActiveCriteria(query) {
     return !!(query.q || query.status !== 'todos' || Object.keys(query.pncp_filters).length);
@@ -662,10 +660,18 @@ export function createApplicationUI(
     urlMode = mode;
     return loadResultsPage(page, options).catch(() => {});
   }
-  function execute() {
+  function changePage(page) {
+    if (!state.lastQuery || state.status === 'loading') return;
+    if (resultCacheKey({ ...state.lastQuery, page }) !== resultCacheKey({ ...state.query, page })) {
+      state.query = clone(state.lastQuery);
+      updateCriteria();
+    }
+    return loadPage(page);
+  }
+  function execute(order = $('order').value) {
     details.close(false);
     state.query.q = $('search').value;
-    state.query.order = $('order').value;
+    state.query.order = order;
     urlError = null;
     updateCriteria();
     return loadPage(1, 'push', { force: true });
@@ -919,7 +925,7 @@ export function createApplicationUI(
       placeholder: state.placeholder,
       paginationIcons,
       menuIcon: filterHeaderIcon,
-      onPageChange: page => loadPage(page),
+      onPageChange: changePage,
       onOpenDocument: doc => details.open(doc),
       onColumnAction: columnAction,
       onColumnChange: columnLayout.save,

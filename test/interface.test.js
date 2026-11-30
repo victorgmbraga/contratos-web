@@ -1118,6 +1118,20 @@ test('ORDER-UI-02: relevância sem texto funciona nos três tipos pela URL e pel
   }
 });
 
+test('ORDER-UI-03: ordenar pela coluna Publicação pesquisa com o texto digitado', async () => {
+  const ui = await interfaceFixture();
+  const search = ui.nodes.get('search');
+  search.value = 'firewall';
+  await ui.columnAction('data_publicacao_pncp', 'asc');
+  assert.equal(search.value, 'firewall');
+  assert.equal(ui.requests.at(-1).q, 'firewall');
+  assert.equal(ui.requests.at(-1).order, 'data');
+  assert.equal(ui.nodes.get('order').value, 'data');
+  const params = new URL(ui.browser.href()).searchParams;
+  assert.equal(params.get('q'), 'firewall');
+  assert.equal(params.get('ordenacao'), 'data');
+});
+
 test('EXPORT-UI-01: o menu baixa o CSV completo dos últimos critérios concluídos sem modal', async () => {
   const ui = await interfaceFixture();
   ui.nodes.get('search').value = 'firewall';
@@ -2646,12 +2660,7 @@ test('FILTERS-UI-25: valores, percentuais e quantidades usam vírgula decimal e 
   };
   await type('valor_total_estimado_min', 'R$ 1.234,56');
   await type('valor_total_homologado_min', '1000');
-  await type('resultado_percentual_desconto_min', 'abc12,5x%');
-  assert.equal(
-    ui.field('resultado_percentual_desconto_min').value,
-    '12,5%',
-    'percentual aceita só dígitos, vírgula e %'
-  );
+  await type('resultado_percentual_desconto_min', '12,5%');
   await type('item_quantidade_max', '2.000,5');
   await ui.nodes.get('apply-filters').fire('click');
   const filters = ui.requests.at(-1).pncp_filters;
@@ -3997,6 +4006,40 @@ test('TABLE-STATE-01: falha de outra página preserva linhas e página confirmad
   assert.equal(ui.nodes.get('results-table').inert, false);
 });
 
+test('TABLE-STATE-02: após falha de novos critérios, repetir usa a busca falha e paginar usa a tabela confirmada', async () => {
+  const source = service(Array.from({ length: 164 }, (_, i) => document(i + 1))),
+    ui = await interfaceFixture({
+      href: 'https://example.test/?q=busca+A',
+      queryHandler: (input, { signal }) => {
+        if (input.q === 'busca B') throw new Error('Fonte indisponível');
+        return source.service.execute(input, signal);
+      }
+    });
+  const confirmed = ui.renderedPage();
+  ui.nodes.get('search').value = 'busca B';
+  await ui.nodes.get('search-form').fire('submit');
+  assert.deepEqual(ui.renderedPage(), confirmed);
+  const retry = ui.nodes.get('retry-button');
+  assert.equal(retry.hidden, false);
+  await retry.fire('click');
+  assert.deepEqual(
+    ui.requests.slice(1).map(({ q, page }) => [q, page]),
+    [
+      ['busca B', 1],
+      ['busca B', 1]
+    ]
+  );
+  await ui.pageChange(2);
+  assert.equal(ui.requests.at(-1).q, 'busca A');
+  assert.equal(ui.requests.at(-1).page, 2);
+  assert.equal(ui.renderedPage().page, 2);
+  assert.equal(ui.nodes.get('search').value, 'busca A');
+  assert.equal(retry.hidden, true);
+  const params = new URL(ui.browser.href()).searchParams;
+  assert.equal(params.get('q'), 'busca A');
+  assert.equal(params.get('pagina'), '2');
+});
+
 test('CACHE-UI-02: página em cache não conserva o registro bruto e detalhes consultam a fonte nativa', async () => {
   const rows = Array.from({ length: 150 }, (_, i) =>
     project({ ...demoDocuments[i % demoDocuments.length], id: `bench-${i}`, numero_controle_pncp: `bench-${i}` })
@@ -4249,32 +4292,39 @@ test('UI-FIX-01: remoção de chip desabilitado em amparos_legais e fallback de 
   assert.equal(byLabel('Fornecedor').children[1].textContent, 'Fornecedor sintético A');
 });
 
-test('FILTERS-UI: percentual colado com ponto decimal é recusado até ser corrigido', async () => {
+test('FILTERS-UI: decimais malformados são preservados e bloqueiam a aplicação até a correção', async () => {
   const ui = await interfaceFixture();
   await ui.nodes.get('filters-button').fire('click');
-  const name = 'resultado_percentual_desconto_min',
-    input = ui.field(name),
-    error = ui.nodes.get(`filter-error-${name}`),
-    requests = ui.requests.length;
-
-  input.value = '0.5%';
-  await input.fire('input');
-  await input.fire('blur');
-  assert.equal(input.value, '0.5%');
-  assert.equal(input.getAttribute('aria-invalid'), 'true');
-  assert.equal(error.hidden, false);
-  assert.match(error.textContent, /5,25%/);
+  const requests = ui.requests.length;
+  for (const [name, invalid, corrected, displayed] of [
+    ['resultado_percentual_desconto_min', ['0.050%', '1e1%'], '0,050%', '0,05%'],
+    ['valor_total_estimado_min', ['1,2,3'], 'R$ 1.234,50', 'R$ 1.234,50'],
+    ['item_quantidade_min', ['1,2,3'], '1.234,50', '1.234,5']
+  ]) {
+    const input = ui.field(name),
+      error = ui.nodes.get(`filter-error-${name}`);
+    for (const text of invalid) {
+      await ui.editFilter(name, text);
+      await input.fire('blur');
+      assert.equal(input.value, text);
+      assert.equal(input.getAttribute('aria-invalid'), 'true');
+      assert.equal(error.hidden, false);
+      await ui.nodes.get('apply-filters').fire('click');
+      assert.equal(ui.requests.length, requests);
+      assert.equal(ui.nodes.get('filters-dialog').open, true);
+    }
+    await ui.editFilter(name, corrected);
+    await input.fire('blur');
+    assert.equal(input.value, displayed);
+    assert.equal(error.hidden, true);
+  }
   await ui.nodes.get('apply-filters').fire('click');
-  assert.equal(ui.requests.length, requests);
-  assert.equal(ui.nodes.get('filters-dialog').open, true);
-
-  input.value = '0,50%';
-  await input.fire('input');
-  await input.fire('blur');
-  assert.equal(input.value, '0,5%');
-  assert.equal(error.hidden, true);
-  await ui.nodes.get('apply-filters').fire('click');
-  assert.equal(ui.requests.at(-1).pncp_filters[name], '0.50');
+  assert.equal(ui.requests.length, requests + 1);
+  assert.deepEqual(ui.requests.at(-1).pncp_filters, {
+    resultado_percentual_desconto_min: '0.050',
+    valor_total_estimado_min: '1234.50',
+    item_quantidade_min: '1234.50'
+  });
 });
 
 test('FILTER-LABELS-UI: cancela rótulos pendentes quando muda o termo no mesmo tipo documental', async () => {

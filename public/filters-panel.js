@@ -1,5 +1,5 @@
 import { compareDecimal, validateQuery } from '../src/validation.js';
-import { decimalKind, formatDecimalInput, parseDecimalInput, sanitizeDecimalInput } from './decimal-input.js';
+import { decimalKind, formatDecimalInput, parseDecimalInput } from './decimal-input.js';
 import { createFilterLabelCache } from '../src/browser/filter-label-cache.js';
 import { createRecentFilterOptions } from '../src/browser/recent-filter-options.js';
 import { MUNICIPALITY_FIELDS } from './municipality-catalog.js';
@@ -510,9 +510,7 @@ export function createFiltersPanel({
     const { cap, input } = editor;
     let value;
     if (editor.decimalKind) {
-      const sanitized = sanitizeDecimalInput(editor.decimalKind, input.value);
-      if (sanitized !== input.value) input.value = sanitized;
-      const parsed = parseDecimalInput(editor.decimalKind, sanitized);
+      const parsed = parseDecimalInput(editor.decimalKind, input.value);
       setDecimalError(editor, parsed.error || null);
       editor.editing = true;
       try {
