@@ -2064,6 +2064,104 @@ test('DETAIL-PAGES-02: troca de página dos itens mostra spinner e volta ao iní
   assert.deepEqual(scrolls[0], { block: 'start' });
 });
 
+test('DETAIL-PAGES-03: falha preserva o resultado consultável e o botão repete a página solicitada', async () => {
+  let failPage = true;
+  const ui = await interfaceFixture({
+    resultFailures: 1,
+    itemHandler: ({ page, size }) => {
+      if (page === 2 && failPage) throw new Error('Falha temporária dos itens.');
+      return {
+        data: [{ numeroItem: page === 1 ? 1 : 11, temResultado: page === 1 }],
+        page,
+        size,
+        total_items: 11,
+        total_pages: 2,
+        has_more: page === 1
+      };
+    }
+  });
+  await ui.openDocument(project(document(1)));
+  await ui.nodes.get('detail-tab-itens').fire('click');
+  const [toolbar, list, status, pager] = ui.nodes.get('detail-panel-itens').children,
+    retryPage = toolbar.children[1],
+    card = list.children[0],
+    result = card.children.find(node => node.className === 'item-results'),
+    retryResult = result.children[2];
+  assert(await until(() => !retryResult.hidden));
+  await paginationButton(pager, 'next').fire('click');
+  assert.equal(retryPage.hidden, false);
+  assert.equal(status.textContent, 'Falha temporária dos itens.');
+  assert.equal(list.children[0], card);
+  assert.equal(paginationButton(pager, 1).getAttribute('aria-current'), 'page');
+
+  await retryResult.fire('click');
+  assert.deepEqual(
+    ui.resultRequests.map(request => request.item),
+    [1, 1]
+  );
+  assert(result.children.some(node => node.className === 'item-results-list'));
+  assert.equal(result.getAttribute('aria-busy'), 'false');
+
+  failPage = false;
+  await retryPage.fire('click');
+  assert.deepEqual(
+    ui.itemRequests.map(request => request.page),
+    [1, 2, 2]
+  );
+  assert.equal(paginationButton(pager, 2).getAttribute('aria-current'), 'page');
+  assert.equal(list.children[0].children[0].textContent, 'Item 11');
+  assert.equal(retryPage.hidden, true);
+});
+
+test('DETAIL-PAGES-04: trocar os cartões ou fechar o painel cancela os resultados em andamento', async t => {
+  let failPage = true;
+  const requests = [],
+    ui = await interfaceFixture({
+      itemHandler: ({ document, page, size }, { signal }, core) => {
+        if (page === 2 && failPage) throw new Error('Falha temporária dos itens.');
+        return core.details(document, page, size, signal);
+      },
+      itemFetcher: (url, { signal }) => {
+        const { pathname, searchParams } = new URL(url);
+        if (pathname.endsWith('/itens/quantidade')) return 11;
+        if (pathname.endsWith('/itens')) {
+          const first = searchParams.get('pagina') === '1';
+          return Array.from({ length: first ? 10 : 1 }, (_, i) => ({
+            numeroItem: first ? i + 1 : 11,
+            temResultado: i === 0
+          }));
+        }
+        if (pathname.endsWith('/resultados')) {
+          requests.push(signal);
+          return new Promise((_, reject) =>
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+          );
+        }
+        return demoFetch(url);
+      }
+    });
+  const dialog = ui.nodes.get('details-dialog');
+  t.after(() => {
+    if (dialog.open) dialog.close();
+  });
+  await ui.openDocument(project(document(1)));
+  await ui.nodes.get('detail-tab-itens').fire('click');
+  const pager = ui.nodes.get('detail-panel-itens').children[3];
+  assert(await until(() => requests.length === 1));
+  assert.equal(requests[0].aborted, false);
+  await paginationButton(pager, 'next').fire('click');
+  assert.equal(paginationButton(pager, 1).getAttribute('aria-current'), 'page');
+  assert.equal(requests[0].aborted, false);
+  failPage = false;
+  await paginationButton(pager, 'next').fire('click');
+  assert.equal(paginationButton(pager, 2).getAttribute('aria-current'), 'page');
+  assert.equal(requests[0].aborted, true);
+  assert(await until(() => requests.length === 2));
+  assert.equal(requests[1].aborted, false);
+  dialog.close();
+  assert.equal(requests[1].aborted, true);
+});
+
 test('DETAILS-UI-06: quantidade e valores do PNCP preservam precisão, zero e ausência de informação', async () => {
   const ui = await interfaceFixture({
     itemFetcher: url => {
@@ -3429,7 +3527,7 @@ test('CONTRACTS-UI: uma consulta filha é cancelada quando seu cartão sai da p�
     });
   await ui.openDocument(project(demoContracts[0]));
   await ui.nodes.get('detail-tab-termos').fire('click');
-  const [, , list, status, pager] = ui.nodes.get('detail-panel-termos').children,
+  const [, toolbar, list, status, pager] = ui.nodes.get('detail-panel-termos').children,
     firstCard = list.children[0],
     firstLoad = firstCard.children[2].fire('click');
   assert(await until(() => children.length === 1));
@@ -3438,7 +3536,11 @@ test('CONTRACTS-UI: uma consulta filha é cancelada quando seu cartão sai da p�
   assert.equal(children[0].signal.aborted, false);
 
   failPage = false;
-  await paginationButton(pager, 'next').fire('click');
+  await toolbar.children[0].fire('click');
+  assert.deepEqual(
+    ui.relatedRequests.filter(request => request.resource === 'termos').map(request => request.page),
+    [1, 2, 2]
+  );
   assert.equal(paginationButton(pager, 2).getAttribute('aria-current'), 'page');
   const secondCard = list.children[0];
   assert.notEqual(secondCard, firstCard);

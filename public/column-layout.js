@@ -40,13 +40,18 @@ export function createColumnLayout({ window, state }) {
   }
   /** @param {string} type @returns {ColumnLayout | null} */
   function readColumnLayout(type) {
+    let raw;
     try {
-      const raw = storageArea()?.getItem(COLUMN_LAYOUT_PREFIX + type);
-      if (!raw) return null;
+      raw = storageArea()?.getItem(COLUMN_LAYOUT_PREFIX + type);
+    } catch {
+      return null;
+    }
+    if (raw == null) return null;
+    try {
       const value = /** @type {unknown} */ (JSON.parse(raw));
       if (validLayout(value)) return value;
     } catch {
-      /* Preferências inválidas ou indisponíveis usam o layout padrão. */
+      /* JSON inválido deve ser removido. */
     }
     clearColumnLayout(type);
     return null;

@@ -10,6 +10,7 @@ test('COLUMN-LAYOUT-01: layout válido permanece disponível; entradas inválida
   assert.deepEqual(layout.read('edital'), { order: ['titulo'], visible: { titulo: true }, width: { titulo: 180 } });
   const valid = storage.getItem(COLUMN_LAYOUT_PREFIX + 'edital');
   for (const raw of [
+    '',
     'invalid',
     'null',
     '[]',
@@ -46,4 +47,17 @@ test('COLUMN-LAYOUT-02: persistência bloqueada, layout inválido e estado sem c
   state.query = { document_type: 'edital' };
   layout.save([{ field: 'titulo', visible: true, width: NaN }]);
   assert.equal(storage.data.size, 0);
+});
+
+test('COLUMN-LAYOUT-03: falha temporária de leitura preserva a preferência para quando o acesso voltar', () => {
+  const storage = memoryStorage(),
+    getItem = storage.getItem,
+    layout = createColumnLayout({ window: { localStorage: storage }, state: { query: { document_type: 'edital' } } });
+  layout.save([{ field: 'titulo', visible: false, width: 220 }]);
+  storage.getItem = () => {
+    throw new Error('Leitura temporariamente indisponível');
+  };
+  assert.equal(layout.read('edital'), null);
+  storage.getItem = getItem;
+  assert.deepEqual(layout.read('edital'), { order: ['titulo'], visible: { titulo: false }, width: { titulo: 220 } });
 });

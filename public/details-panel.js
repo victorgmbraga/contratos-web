@@ -322,6 +322,7 @@ export function createDetailsPanel({
     section.append(heading, toolbar, list, status, pager);
     let loaded = false,
       page = 1,
+      retryPage = 1,
       untilEmpty = false,
       controller = null,
       cardsController = null,
@@ -513,6 +514,7 @@ export function createDetailsPanel({
             error.details.last_page < target
           )
             return load(error.details.last_page);
+          retryPage = target;
           setLoadStatus(status, error.message, false);
           retry.hidden = false;
           if (!loaded) updateCount(null, 'error');
@@ -525,7 +527,7 @@ export function createDetailsPanel({
       }
     }
     if (detailIdentity(doc)) {
-      retry.addEventListener('click', () => load(page));
+      retry.addEventListener('click', () => load(retryPage));
     } else {
       status.textContent =
         'A fonte não forneceu CNPJ, ano e sequencial originais suficientes para consultar esta listagem.';
@@ -866,7 +868,9 @@ export function createDetailsPanel({
       const updateItems = addTab('itens', 'Itens', section);
       tabs.at(-1).onShow = loadPendingResults;
       let page = 1,
+        retryPage = 1,
         controller = null,
+        cardsController = null,
         itemsLoaded = false,
         itemSeq = 0,
         /** @type {(() => Promise<void>)[]} */
@@ -878,7 +882,7 @@ export function createDetailsPanel({
         pendingResults = [];
         return Promise.all(loads.map(load => load()));
       }
-      function itemResultBlock(card, item, signal, current) {
+      function itemResultBlock(card, item, signal) {
         const block = el('section', undefined, 'item-results'),
           status = el('p', 'Resultado homologado: aguardando consulta.', 'items-status item-results-status'),
           retryResult = el('button', 'Tentar consultar o resultado', 'button small');
@@ -889,6 +893,7 @@ export function createDetailsPanel({
         block.append(el('h5', 'Resultado homologado'), status, retryResult);
         card.append(block);
         async function load() {
+          if (signal.aborted) return;
           retryResult.hidden = true;
           setLoadStatus(status, 'Consultando o resultado no PNCP…', true);
           block.setAttribute('aria-busy', 'true');
@@ -902,19 +907,19 @@ export function createDetailsPanel({
                 ),
               signal
             );
-            if (!current()) return;
+            if (signal.aborted) return;
             block.querySelector('.item-results-list')?.remove();
             if (result.data.length) {
               status.hidden = true;
               block.append(renderItemResults(el, result.data, item.valorUnitarioEstimado));
             } else setLoadStatus(status, 'O PNCP ainda não publicou o resultado deste item.', false);
           } catch (error) {
-            if (current() && error.name !== 'AbortError') {
+            if (!signal.aborted && error.name !== 'AbortError') {
               setLoadStatus(status, `Não foi possível consultar o resultado. ${error.message}`, false);
               retryResult.hidden = false;
             }
           } finally {
-            if (current()) block.setAttribute('aria-busy', 'false');
+            if (!signal.aborted) block.setAttribute('aria-busy', 'false');
           }
         }
         retryResult.addEventListener('click', load);
@@ -934,16 +939,19 @@ export function createDetailsPanel({
         if (!itemsLoaded) updateItems(null, 'loading');
         try {
           const p = doc._purchase,
-            signal = AbortSignal.any([detailController.signal, controller.signal]);
+            requestSignal = AbortSignal.any([detailController.signal, controller.signal]);
           const result = await schedule(async () => {
             return service.call(
               'details',
               { document: { type: 'edital', ...p }, page: target, size: DETAIL_PAGE_SIZE },
-              { signal }
+              { signal: requestSignal }
             );
-          }, signal);
+          }, requestSignal);
           if (!current()) return;
           page = result.page;
+          cardsController?.abort();
+          cardsController = new AbortController();
+          const cardsSignal = AbortSignal.any([detailController.signal, cardsController.signal]);
           list.replaceChildren();
           pendingResults = [];
           itemsLoaded = true;
@@ -971,7 +979,7 @@ export function createDetailsPanel({
             }
             card.append(values);
             if (item.temResultado === true && Number.isSafeInteger(item.numeroItem) && item.numeroItem > 0)
-              pendingResults.push(itemResultBlock(card, item, signal, current));
+              pendingResults.push(itemResultBlock(card, item, cardsSignal));
             list.append(card);
           }
           if (!result.data.length) list.append(el('p', 'Esta contratação não possui itens.', 'panel-note'));
@@ -997,6 +1005,7 @@ export function createDetailsPanel({
               error.details.last_page < target
             )
               return itemPage(error.details.last_page);
+            retryPage = target;
             setLoadStatus(itemStatus, error.message, false);
             retry.hidden = false;
             if (!itemsLoaded) updateItems(null, 'error');
@@ -1013,7 +1022,7 @@ export function createDetailsPanel({
           'A fonte não forneceu CNPJ, ano e sequencial originais suficientes para consultar itens.';
         updateItems(null, 'unavailable');
       } else {
-        retry.addEventListener('click', () => itemPage(page));
+        retry.addEventListener('click', () => itemPage(retryPage));
         loads.push({ resource: 'itens', load: () => itemPage(1) });
       }
     }
