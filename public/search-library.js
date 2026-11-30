@@ -275,5 +275,6 @@ export function initializeSearchLibrary({
     }
   });
   renderSaved();
+  if (panel.matches?.(':popover-open')) void renderPresets();
   return { renderSaved, renderPresets };
 }

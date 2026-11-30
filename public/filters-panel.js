@@ -149,7 +149,7 @@ export function createFiltersPanel({
   function currentEditor(editor) {
     return editor.draft === state.draft && session.current('domains', editor.seq) && $('filters-dialog').open;
   }
-  function syncFilterEditor(editor) {
+  function syncFilterEditor(editor, preserveInput = false) {
     if (!editor) return;
     const value = state.draft.pncp_filters[editor.cap.name];
     if (editor.selected) {
@@ -163,14 +163,8 @@ export function createFiltersPanel({
       );
       renderSelectedOptions(editor);
       updateFilterChoices(editor);
-    } else if (editor.decimalKind) {
-      // Durante a digitação o texto do usuário é preservado; fora dela, exibe o padrão brasileiro.
-      if (!editor.editing) {
-        editor.input.value = formatDecimalInput(editor.decimalKind, value);
-        if (value === undefined) setInputError(editor, null);
-      }
-    } else {
-      editor.input.value = value === undefined ? '' : String(value);
+    } else if (!preserveInput) {
+      editor.input.value = editor.decimalKind ? formatDecimalInput(editor.decimalKind, value) : String(value ?? '');
       if (editor.invalid) setInputError(editor, null);
     }
     if (editor.cap.type === 'date') {
@@ -212,13 +206,13 @@ export function createFiltersPanel({
       void loadFilterOptions(legalEditor, state.domainAbort.signal);
     updateDraftActions();
   }
-  async function setDraftFilter(name, value) {
+  async function setDraftFilter(name, value, { preserveInput = false } = {}) {
     $('filter-validation-error').hidden = true;
     const draft = state.draft,
       previous = JSON.stringify(draft.pncp_filters[name]);
     if (value === undefined) delete draft.pncp_filters[name];
     else draft.pncp_filters[name] = value;
-    syncFilterEditor(filterFields.get(name));
+    syncFilterEditor(filterFields.get(name), preserveInput);
     if (name === 'amparos_legais') {
       if (state.legalPending || value !== undefined) return;
       state.legalAbort?.abort();
@@ -443,7 +437,7 @@ export function createFiltersPanel({
         input.append(option);
       }
     } else {
-      input.type = cap.type === 'date' ? 'date' : cap.type === 'integer' ? 'number' : 'text';
+      input.type = cap.type === 'date' ? 'date' : 'text';
       // Navegadores móveis não mostram o formato num campo de data vazio; o CSS exibe este texto.
       if (cap.type === 'date') input.dataset.placeholder = 'dd/mm/aaaa';
       if (cap.type === 'decimal') {
@@ -460,10 +454,7 @@ export function createFiltersPanel({
         input.inputMode = 'numeric';
         input.maxLength = 7;
       }
-      if (cap.type === 'integer') {
-        input.min = '0';
-        input.step = '1';
-      }
+      if (cap.type === 'integer') input.inputMode = 'numeric';
     }
     editor.input.id = `filter-${cap.name}`;
     if (!help.hidden) editor.input.setAttribute('aria-describedby', help.id);
@@ -511,30 +502,32 @@ export function createFiltersPanel({
   async function editFilter(editor) {
     if (!currentEditor(editor) || editor.input.disabled) return;
     const { cap, input } = editor;
-    let value;
     if (editor.decimalKind) {
       const parsed = parseDecimalInput(editor.decimalKind, input.value);
       setInputError(editor, parsed.error || null);
-      editor.editing = true;
-      try {
-        await setDraftFilter(cap.name, parsed.value);
-      } finally {
-        editor.editing = false;
-      }
+      await setDraftFilter(cap.name, parsed.value, { preserveInput: true });
       return;
     }
-    if (input.validity?.badInput) {
-      setInputError(editor, input.validationMessage);
+    let value = input.value;
+    const integer = cap.type === 'integer';
+    const invalidInteger = integer && value !== '' && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)));
+    if (input.validity?.badInput || invalidInteger) {
+      setInputError(
+        editor,
+        invalidInteger
+          ? `Informe um número inteiro de 0 a ${Number.MAX_SAFE_INTEGER}, usando apenas dígitos.`
+          : input.validationMessage
+      );
       editor.clear.hidden = false;
       updateDraftActions();
       return;
     }
     if (cap.type === 'list') value = editor.selected.map(o => o.id);
-    else value = input.value;
     if (value === '' || (Array.isArray(value) && !value.length)) value = undefined;
     else if (cap.type === 'boolean') value = value === 'true';
-    else if (cap.type === 'integer') value = Number(value);
-    await setDraftFilter(cap.name, value);
+    else if (integer) value = Number(value);
+    if (integer && editor.invalid) setInputError(editor, null);
+    await setDraftFilter(cap.name, value, { preserveInput: integer });
   }
   function populateFilterOptions(editor, domains) {
     const { cap, input } = editor;

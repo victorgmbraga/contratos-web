@@ -9,6 +9,7 @@ import { routePncp } from './pncp-route.js';
 const app = createStaticServer(new URL('../dist-browser/', import.meta.url));
 await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
 const browser = await launchTestBrowser();
+const url = `http://127.0.0.1:${app.server.address().port}/`;
 const searchRequest = page =>
   page.waitForRequest(request => request.url().startsWith('https://pncp.gov.br/api/search?'));
 try {
@@ -26,7 +27,6 @@ try {
       if (/\/assets\/search-presets-[\w-]+\.json$/.test(new URL(request.url()).pathname))
         presetRequests.push(request.url());
     });
-    const url = `http://127.0.0.1:${app.server.address().port}/`;
     await page.goto(url);
     await page.waitForFunction(() => !document.querySelector('#refresh-button').disabled);
     const open = async () => {
@@ -96,6 +96,47 @@ try {
     assert.deepEqual(errors, []);
     await context.close();
   }
+  const early = await browser.newContext(),
+    configReady = Promise.withResolvers(),
+    firstResponse = Promise.withResolvers();
+  let attempts = 0;
+  await routePncp(early);
+  await early.route('**/browser-config.json', async route => {
+    await configReady.promise;
+    await route.continue();
+  });
+  await early.route('**/assets/search-presets-*.json', async route => {
+    if (++attempts === 1) {
+      await firstResponse.promise;
+      await route.fulfill({ status: 503 });
+    } else await route.continue();
+  });
+  const earlyPage = await early.newPage(),
+    trigger = earlyPage.locator('#search-help-button'),
+    panel = earlyPage.locator('#search-help'),
+    list = earlyPage.locator('#search-presets');
+  await earlyPage.goto(url);
+  await trigger.click();
+  await panel.waitFor();
+  assert.equal(attempts, 0);
+  configReady.resolve();
+  await list.getByText('Carregando buscas prontas…').waitFor();
+  await trigger.click();
+  await trigger.click();
+  firstResponse.resolve();
+  await list.getByText('Não foi possível carregar as buscas prontas.', { exact: false }).waitFor();
+  assert.equal(attempts, 1);
+  await trigger.click();
+  await trigger.click();
+  await list.getByText('Microsoft', { exact: true }).waitFor();
+  assert.equal(attempts, 2);
+  await trigger.click();
+  await trigger.click();
+  assert.equal(await list.locator('.search-library-choice').count(), 9);
+  assert.equal(attempts, 2);
+  await early.close();
+  console.log('PASS Buscas prontas carregam após a configuração, sem duplicar pedidos e com nova tentativa após falha');
+
   const noQuota = await browser.newContext();
   await routePncp(noQuota);
   await noQuota.addInitScript(() => {
@@ -106,7 +147,7 @@ try {
     };
   });
   const page = await noQuota.newPage();
-  await page.goto(`http://127.0.0.1:${app.server.address().port}/`);
+  await page.goto(url);
   await page.locator('#search-help-button').click();
   await page.locator('#search').evaluate(input => {
     input.value = 'a'.repeat(1001);

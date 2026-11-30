@@ -90,8 +90,7 @@ export async function startUiSession() {
       if (cap.domain && cap.cardinality === 'multiple')
         assert.deepEqual(control, { name: cap.name, tag: 'INPUT', type: 'search', role: 'combobox' });
       else if (cap.domain || cap.type === 'boolean') assert.equal(control.tag, 'SELECT', cap.name);
-      else
-        assert.equal(control.type, cap.type === 'date' ? 'date' : cap.type === 'integer' ? 'number' : 'text', cap.name);
+      else assert.equal(control.type, cap.type === 'date' ? 'date' : 'text', cap.name);
     }
     await page.locator('#filters-dialog .dialog-header .close-dialog').click();
     assert.equal(page.url(), before);
@@ -109,22 +108,23 @@ export async function startUiSession() {
     await filter('valor_total_estimado_min').fill('R$ 1.234,56');
     await filter('codigo_ibge').fill('5300108');
     const rank = filter('ordem_classificacao_min');
-    if (browser.browserType().name() === 'chromium') {
-      await rank.fill('1');
-      await rank.press('End');
-      await rank.press('e');
-      assert.equal(await rank.evaluate(input => input.validity.badInput), true);
-      assert.equal(await rank.getAttribute('aria-invalid'), 'true');
-      const before = page.url();
-      await page.locator('#apply-filters').click();
-      assert.equal(page.url(), before);
-      assert.equal(await page.locator('#filters-dialog').isVisible(), true);
-      assert.equal(await rank.evaluate(input => input === document.activeElement), true);
-      await rank.press('Backspace');
-      assert.equal(await rank.inputValue(), '1');
-      assert.equal(await rank.getAttribute('aria-invalid'), null);
-      check('Inteiro incompleto bloqueia a aplicação até o campo ser corrigido');
-    }
+    assert.equal(await rank.getAttribute('inputmode'), 'numeric');
+    await rank.pressSequentially('1.5');
+    assert.equal(await rank.inputValue(), '1.5');
+    assert.equal(await rank.getAttribute('aria-invalid'), 'true');
+    const before = page.url();
+    await page.locator('#apply-filters').click();
+    assert.equal(page.url(), before);
+    assert.equal(await page.locator('#filters-dialog').isVisible(), true);
+    assert.equal(await rank.evaluate(input => input === document.activeElement), true);
+    await rank.press('End');
+    await rank.press('Backspace');
+    assert.equal(await rank.inputValue(), '1.');
+    assert.equal(await rank.getAttribute('aria-invalid'), 'true');
+    await rank.press('Backspace');
+    assert.equal(await rank.inputValue(), '1');
+    assert.equal(await rank.getAttribute('aria-invalid'), null);
+    check('Decimal digitado num filtro inteiro mantém o texto e bloqueia a aplicação até a correção');
     await rank.fill('0');
     const request = waitQuery(input => input.pncp_filters.tipos_item === 'S');
     await page.locator('#apply-filters').click();

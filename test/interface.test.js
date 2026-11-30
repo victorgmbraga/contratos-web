@@ -2795,6 +2795,50 @@ test('FILTERS-UI-16: países, reserva, inteiro zero, percentual e data mantêm s
   assert.equal(filters.data_homologacao_inicio, '2026-09-01');
 });
 
+test('FILTERS-UI: filtro inteiro mantém o último valor válido até corrigir ou limpar', async () => {
+  const ui = await interfaceFixture({ href: 'https://example.test/?ordem_classificacao_min=12' });
+  await ui.nodes.get('filters-button').fire('click');
+  const name = 'ordem_classificacao_min',
+    field = ui.field(name),
+    clearField = ui.nodes.get(`filter-field-${name}`).children[0].children[1],
+    clearAll = ui.nodes.get('clear-draft-filters'),
+    apply = ui.nodes.get('apply-filters'),
+    requests = ui.requests.length;
+  assert.equal(field.value, '12');
+  for (const invalid of ['1.', '1.0', '1.5', '1,5', '1e1', '-1', '+1', '0x10', '  ', '9007199254740992']) {
+    await ui.editFilter(name, invalid);
+    assert.equal(field.value, invalid);
+    assert.equal(field.getAttribute('aria-invalid'), 'true');
+    assert.equal(ui.draft().pncp_filters[name], 12);
+    await apply.fire('click');
+    assert.equal(ui.requests.length, requests);
+  }
+  await ui.editFilter(name, '0005');
+  assert.equal(field.value, '0005');
+  assert.equal(field.getAttribute('aria-invalid'), null);
+  assert.equal(ui.draft().pncp_filters[name], 5);
+  await ui.editFilter(name, '');
+  assert.equal(ui.draft().pncp_filters[name], undefined);
+  assert.equal(clearField.hidden, true);
+  assert.equal(clearAll.disabled, true);
+
+  await ui.editFilter(name, '9007199254740991');
+  assert.equal(ui.draft().pncp_filters[name], Number.MAX_SAFE_INTEGER);
+  await ui.editFilter(name, '1.5');
+  await clearField.fire('click');
+  assert.equal(field.value, '');
+  assert.equal(field.getAttribute('aria-invalid'), null);
+  assert.equal(ui.draft().pncp_filters[name], undefined);
+
+  await ui.editFilter(name, '1.5');
+  assert.equal(clearAll.disabled, false);
+  await clearAll.fire('click');
+  assert.equal(field.value, '');
+  assert.equal(field.getAttribute('aria-invalid'), null);
+  await apply.fire('click');
+  assert.deepEqual(ui.requests.at(-1).pncp_filters, {});
+});
+
 test('FILTERS-UI-17: normativo atualiza amparos ainda sem seleção e reabrir preserva os outros domínios', async () => {
   const ui = await interfaceFixture();
   await ui.nodes.get('filters-button').fire('click');
