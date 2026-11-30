@@ -38,10 +38,15 @@ function fixture({ storage = memoryStorage(), now = () => 1000, handler, definit
   return { cache, calls, storage };
 }
 
-test('OPTIONS-01: pré-carrega os três tipos, quatro catálogos e referência sem repetir por campo', async () => {
+test('OPTIONS-01: pré-carrega os três tipos, quatro catálogos e referência sem clonar as opções', async t => {
+  const clone = t.mock.method(globalThis, 'structuredClone');
   const f = fixture(),
     results = await f.cache.preload();
-  assert(results.every(result => result.status === 'fulfilled'));
+  assert.deepEqual(
+    results,
+    Array.from({ length: 8 }, () => ({ status: 'fulfilled', value: undefined }))
+  );
+  assert.equal(clone.mock.callCount(), 0);
   assert.equal(f.calls.length, 8);
   assert.deepEqual(
     f.calls.filter(call => call.field === null).map(call => call.type),

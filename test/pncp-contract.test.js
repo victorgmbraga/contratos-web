@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import captures from './fixtures/pncp-options.json' with { type: 'json' };
 import { PncpClient } from '../src/pncp-core.js';
 import { QueryService } from '../src/query-core.js';
-import { config } from './helpers.js';
+import { config, document, service as queryFixture } from './helpers.js';
+import { checkTemporalStatus, retryCheck } from './pncp-contract-checks.js';
 
 function fixture() {
   const requests = [],
@@ -71,4 +72,76 @@ test('PNCP-CONTRACT-02: sugestões reais por tipo preservam os IDs dos sistemas 
       tam_pagina: '20'
     });
   }
+});
+
+test('PNCP-CONTRACT-03: página incompatível é retentada e distinguida de erro HTTP', async t => {
+  for (const [name, response, status, code, attempts] of [
+    ['página incompatível persistente', () => Response.json([]), 'falhou', 'SOURCE_CHANGED', 3],
+    ['página recuperada', attempt => (attempt === 1 ? Response.json([]) : undefined), 'ok', null, 2],
+    ['PNCP indisponível', () => new Response(null, { status: 503 }), 'indisponível', 'PNCP_UNAVAILABLE', 3],
+    ['formato inválido', () => Response.json({}), 'falhou', 'INVALID_UPSTREAM', 1]
+  ]) {
+    await t.test(name, async () => {
+      let pages = 0;
+      const { service } = queryFixture([], {
+        handler: url => (url.pathname.endsWith('/itens') ? response(++pages) : undefined)
+      });
+      const waits = [];
+      const outcome = await retryCheck(
+        async () => {
+          const result = await service.details(
+            { type: 'edital', cnpj: '00394452000103', ano: '2026', sequencial: '21678' },
+            1,
+            10
+          );
+          return `${result.total_items} item`;
+        },
+        async ms => waits.push(ms)
+      );
+      assert.equal(outcome.status, status);
+      if (code) assert.match(outcome.detail, new RegExp(`^${code}: `));
+      else assert.equal(outcome.detail, '1 item');
+      assert.equal(pages, attempts);
+      assert.deepEqual(waits, [20000, 40000].slice(0, attempts - 1));
+    });
+  }
+});
+
+test('PNCP-CONTRACT-04: status temporal consulta só a base que falta e fica inconclusivo se ela não responder', async () => {
+  let unavailable = true;
+  const { service, requests } = queryFixture([], {
+    handler(url) {
+      const type = url.searchParams.get('tipos_documento'),
+        status = url.searchParams.get('status');
+      if (type === 'contrato' && status === 'todos' && unavailable) return new Response(null, { status: 503 });
+      const total = status === 'todos' ? 20 : 5;
+      return Response.json({
+        items: Array.from({ length: Math.min(total, 10) }, (_, i) => document(i + 1, { document_type: type })),
+        total
+      });
+    }
+  });
+  const baseTotals = { edital: 100 };
+  const total = async (type, _q, _filters, extra) =>
+    (await service.execute({ document_type: type, size: 10, ...extra })).total;
+  const run = () =>
+    retryCheck(
+      () => checkTemporalStatus(total, baseTotals),
+      async () => {}
+    );
+  const searches = () =>
+    requests.splice(0).map(url => [url.searchParams.get('tipos_documento'), url.searchParams.get('status')]);
+  assert.equal((await run()).status, 'indisponível');
+  assert.deepEqual(
+    searches(),
+    Array.from({ length: 3 }, () => ['contrato', 'todos'])
+  );
+  unavailable = false;
+  assert.deepEqual(await run(), { status: 'ok', detail: 'recebendo propostas 5; contratos vigentes 5' });
+  assert.deepEqual(searches(), [
+    ['contrato', 'todos'],
+    ['edital', 'recebendo_proposta'],
+    ['contrato', 'vigente']
+  ]);
+  assert.equal(baseTotals.contrato, 20);
 });

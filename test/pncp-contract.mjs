@@ -4,41 +4,25 @@
 //   node test/pncp-contract.mjs
 // CONTRATOS_PNCP_REPORT=arquivo.md grava um relatório em Markdown (usado pelo workflow semanal).
 import { createRuntime } from '../src/browser/runtime.js';
+import { AppError } from '../src/errors.js';
 import { MAX_QUERY_TEXT } from '../src/schema.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import { parsePresets, presetSearch, readSearch } from '../public/search-library.js';
+import { checkTemporalStatus, expect, fmt, retryCheck } from './pncp-contract-checks.js';
 
 const settings = { PNCP_MAX_RETRIES: 4, PNCP_READ_TIMEOUT_SECONDS: 60, PNCP_OPERATION_TIMEOUT_SECONDS: 180 };
 const runtime = createRuntime(settings, { fetcher: (url, init) => fetch(url, init) });
 let serial = 0;
 const call = (method, payload) => runtime.run(`contrato-${++serial}`, method, payload);
 const results = [];
-// Falhas temporárias do PNCP (indisponível, limite de requisições) não indicam mudança na API:
-// a verificação é repetida e, se o PNCP seguir indisponível, fica registrada à parte.
-const transient = error =>
-  error.retryable === true || error.details?.upstream_status === 429 || error.details?.upstream_status >= 500;
 async function check(name, fn) {
   const start = performance.now();
-  let outcome;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      outcome = { name, status: 'ok', detail: (await fn()) || '' };
-      break;
-    } catch (error) {
-      outcome = { name, status: transient(error) ? 'indisponível' : 'falhou', detail: error.message };
-      if (outcome.status === 'falhou') break;
-      await new Promise(resolve => setTimeout(resolve, attempt * 20000));
-    }
-  }
-  results.push(outcome);
-  const label = { ok: 'PASS', falhou: 'FAIL', indisponível: 'SKIP' }[outcome.status];
-  console.log(`${label} ${name}${outcome.detail ? ` — ${outcome.detail}` : ''}`);
+  const { status, detail } = await retryCheck(fn);
+  results.push({ name, status, detail });
+  const label = { ok: 'PASS', falhou: 'FAIL', indisponível: 'SKIP' }[status];
+  console.log(`${label} ${name}${detail ? ` — ${detail}` : ''}`);
   console.log(`TIME ${name}: ${((performance.now() - start) / 1000).toFixed(1)} s`);
 }
-const expect = (condition, message) => {
-  if (!condition) throw new Error(message);
-};
-const fmt = value => Number(value).toLocaleString('pt-BR');
 const total = async (type, q = '', pncp_filters = {}, extra = {}) =>
   (await call('execute', { query: { document_type: type, q, pncp_filters, size: 10, ...extra } })).total;
 
@@ -90,15 +74,7 @@ for (const [type, label, filters] of filterChecks)
     return `${fmt(filtered)} de ${fmt(baseTotals[type])}`;
   });
 
-await check('Status temporal de editais e contratos', async () => {
-  const [edital, contrato] = [
-    await total('edital', '', {}, { status: 'recebendo_proposta' }),
-    await total('contrato', '', {}, { status: 'vigente' })
-  ];
-  expect(edital > 0 && edital < baseTotals.edital, `recebendo propostas: ${fmt(edital)}`);
-  expect(contrato > 0 && contrato < baseTotals.contrato, `vigentes: ${fmt(contrato)}`);
-  return `recebendo propostas ${fmt(edital)}; contratos vigentes ${fmt(contrato)}`;
-});
+await check('Status temporal de editais e contratos', () => checkTemporalStatus(total, baseTotals));
 
 // Operadores documentados nas dicas de busca.
 await check('Operadores de busca (E, OR, NOT, aspas)', async () => {
@@ -167,9 +143,10 @@ await check('Sugestões exigem três caracteres e usam IDs do IBGE nos municípi
   }
   // PNCP fora do ar em todas as tentativas: indisponibilidade, não mudança de contrato.
   if (!short || short.status >= 500 || short.status === 429)
-    throw Object.assign(new Error(`O PNCP não respondeu à sugestão curta (${short?.status ?? 'erro de rede'}).`), {
-      retryable: true
-    });
+    throw new AppError(
+      'PNCP_UNAVAILABLE',
+      `O PNCP não respondeu à sugestão curta (${short?.status ?? 'erro de rede'}).`
+    );
   expect(
     short.status === 400,
     `com dois caracteres o PNCP respondeu ${short.status}; a busca local de municípios e os recentes supõem 400`

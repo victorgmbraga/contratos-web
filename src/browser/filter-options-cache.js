@@ -361,18 +361,21 @@ export function createFilterOptionsCache(
     pump();
     return promise;
   }
-  /**
-   * @param {any} payload
-   * @param {{signal?: AbortSignal, priority?: 'foreground' | 'background'}} [options]
-   */
-  async function get(payload, { signal, priority = 'background' } = {}) {
+  async function getValue(payload, signal = undefined, priority = 'background') {
     signal?.throwIfAborted();
     controller.signal.throwIfAborted();
     const { key, payload: request } = describe(payload, priority),
       cached = await read(key);
     signal?.throwIfAborted();
     controller.signal.throwIfAborted();
-    const value = cached ?? (await waitFor(load(key, request, priority), signal));
+    return cached ?? waitFor(load(key, request, priority), signal);
+  }
+  /**
+   * @param {any} payload
+   * @param {{signal?: AbortSignal, priority?: 'foreground' | 'background'}} [options]
+   */
+  async function get(payload, { signal, priority } = {}) {
+    const value = await getValue(payload, signal, priority);
     signal?.throwIfAborted();
     return structuredClone(value);
   }
@@ -387,7 +390,8 @@ export function createFilterOptionsCache(
     }
     const results = [];
     // Migrate cached entries before loading the next type, freeing storage quota.
-    for (const request of requests) results.push(...(await Promise.allSettled([get(request)])));
+    for (const request of requests)
+      results.push(...(await Promise.allSettled([getValue(request).then(() => undefined)])));
     return results;
   }
   function close() {

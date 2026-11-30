@@ -109,6 +109,7 @@ try {
   );
   const independent = await withoutDomains.newPage();
   await independent.goto(page.url().split('?')[0]);
+  await independent.waitForFunction(() => !document.querySelector('#refresh-button').disabled);
   await openAllFilters(independent);
   const municipality = independent.locator('#filter-municipios');
   await municipality.fill('brasília');
