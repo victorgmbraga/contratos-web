@@ -389,7 +389,13 @@ test('FULL-15: exporta todas as páginas de anexos com total estável e sinaliza
 });
 
 test('exportação detecta anexos repetidos com total estável e aceita títulos iguais', async () => {
-  for (const duplicate of [null, 'sequencialDocumento', 'url']) {
+  for (const [firstSequence, lastSequence, sameUrl, duplicate] of [
+    [1, 51, true, false],
+    [1, '0001', false, true],
+    [undefined, undefined, true, true],
+    [1, undefined, true, true],
+    [undefined, 51, true, true]
+  ]) {
     const { service, requests } = demoService({
       fail: url => {
         if (url.pathname === '/api/search') return Response.json({ items: demoDocuments.slice(0, 1), total: 1 });
@@ -401,8 +407,8 @@ test('exportação detecta anexos repetidos com total estável e aceita títulos
             const number = first ? index + 1 : 51;
             return {
               titulo: 'Anexo.pdf',
-              sequencialDocumento: duplicate === 'url' ? undefined : !first && duplicate ? '0001' : number,
-              url: `https://pncp.gov.br/arquivos/${!first && duplicate === 'url' ? 1 : number}`
+              sequencialDocumento: number === 1 ? firstSequence : number === 51 ? lastSequence : number,
+              url: `https://pncp.gov.br/arquivos/${!first && sameUrl ? 1 : number}`
             };
           })
         );
@@ -428,6 +434,7 @@ test('exportação detecta anexos repetidos com total estável e aceita títulos
     } else {
       assert.deepEqual(entry.erros, []);
       assert.equal(entry.arquivos.length, 51);
+      assert.equal(entry.arquivos[0].url, entry.arquivos.at(-1).url);
       assert.equal(entry.listagens.arquivos.at(-1).sequencialDocumento, '51');
     }
   }
@@ -439,6 +446,8 @@ test('exportação detecta sequencial ou URL repetidos dentro de cada termo', as
     const { service } = demoService({
       fail: url => {
         if (url.pathname === '/api/search') return Response.json({ items: demoContracts.slice(0, 1), total: 1 });
+        if (url.pathname.endsWith('/contratos/2026/1/arquivos/quantidade')) return Response.json(1);
+        if (url.pathname.endsWith('/contratos/2026/1/arquivos')) return Response.json([file]);
         if (url.pathname.endsWith('/termos/quantidade')) return Response.json(2);
         if (url.pathname.endsWith('/termos'))
           return Response.json([{ sequencialTermoContrato: 1 }, { sequencialTermoContrato: 2 }]);
@@ -456,9 +465,13 @@ test('exportação detecta sequencial ou URL repetidos dentro de cada termo', as
       [first, second] = entry.listagens.termos;
     assert.equal(first.arquivos, undefined);
     assert.equal(second.arquivos[0].sequencialDocumento, '1');
-    assert(entry.arquivos.some(file => file.origem === 'arquivos'));
-    assert(entry.arquivos.some(file => file.origem === 'termos/2'));
-    assert(!entry.arquivos.some(file => file.origem === 'termos/1'));
+    assert.deepEqual(
+      entry.arquivos.map(({ origem, url }) => [origem, url]),
+      [
+        ['termos/2', file.url],
+        ['arquivos', file.url]
+      ]
+    );
     assert.deepEqual(
       entry.erros.map(({ secao, codigo }) => [secao, codigo]),
       [['termos/1', 'SOURCE_CHANGED']]
@@ -627,6 +640,52 @@ test('exportação sonda a página seguinte ao histórico cheio e aplica o limit
       assert.equal(entry.listagens.historico.length, actual);
       assert.equal(entry.listagens.historico.at(-1).nome, `Evento ${actual}`);
     }
+  }
+});
+
+test('falha na sondagem do histórico mantém eventos após alcançar o total declarado', async () => {
+  for (const [total, failedPage, retained, code] of [
+    [50, 2, 50, 'PNCP_HTTP_ERROR'],
+    [50, 3, 51, 'PNCP_HTTP_ERROR'],
+    [51, 2, undefined, 'PNCP_HTTP_ERROR'],
+    [50, 2, undefined, 'OPERATION_BYTES_LIMIT']
+  ]) {
+    const { service, requests } = demoService({
+      settings: { PNCP_MAX_OPERATION_BYTES: 16_384 },
+      fail: url => {
+        if (url.pathname === '/api/search') return Response.json({ items: demoContracts.slice(0, 1), total: 1 });
+        if (url.pathname.endsWith('/historico/quantidade')) return Response.json(total);
+        if (!url.pathname.endsWith('/historico')) return null;
+        const page = Number(url.searchParams.get('pagina'));
+        if (page === failedPage)
+          return code === 'PNCP_HTTP_ERROR'
+            ? new Response(null, { status: 404 })
+            : Response.json([{ tituloDocumentoContrato: 'x'.repeat(16_384) }]);
+        return Response.json(
+          Array.from({ length: page === 1 ? 50 : 1 }, (_, index) => ({
+            tituloDocumentoContrato: `Evento ${(page - 1) * 50 + index + 1}`
+          }))
+        );
+      }
+    });
+    const result = await run(service, { document_type: 'contrato' });
+    const json = exportJson(result);
+    const [entry] = json.documentos;
+    assert.equal(requests.filter(url => url.pathname.endsWith('/historico')).length, failedPage);
+    assert.equal(entry.listagens.historico?.length, retained);
+    assert.deepEqual(
+      entry.erros.map(({ secao, codigo }) => [secao, codigo]),
+      [['historico', code]]
+    );
+    if (retained !== undefined) {
+      assert.equal(entry.listagens.historico.at(-1).nome, `Evento ${retained}`);
+      assert.equal(
+        entry.erros[0].mensagem,
+        'Não foi possível confirmar se o histórico está completo. PNCP retornou HTTP 404.'
+      );
+    }
+    assert.equal(json.resumo.erros, 1);
+    assert.equal(result.metadata.errors, 1);
   }
 });
 

@@ -31,19 +31,23 @@ const fileRecord = (origin, record) => ({
   url: record.url
 });
 function checkUniqueRecords(records) {
-  const seen = new Set();
+  const sequences = new Set(),
+    urlHasSequence = new Map();
   for (const record of records) {
-    const identity = (record.sequencial ?? record.sequencialDocumento)?.replace(/^0+/, '') || record.url;
-    if (!identity) continue;
+    const sequence = (record.sequencial ?? record.sequencialDocumento)?.replace(/^0+/, ''),
+      url = record.url;
+    const duplicateSequence = sequence && sequences.has(sequence);
+    const duplicateUrl = url && urlHasSequence.has(url) && (!sequence || !urlHasSequence.get(url));
     assert(
-      !seen.has(identity),
+      !duplicateSequence && !duplicateUrl,
       'SOURCE_CHANGED',
       'O PNCP retornou um registro duplicado na listagem. Repita a consulta.',
       409,
       {},
       true
     );
-    seen.add(identity);
+    if (sequence) sequences.add(sequence);
+    if (url) urlHasSequence.set(url, Boolean(sequence));
   }
 }
 
@@ -152,25 +156,50 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
   const progress = () => onProgress({ documents: done, total: documents.length });
   progress();
 
+  function recordSectionError(entry, section, error, prefix = '') {
+    if (signal.aborted) throw signal.reason;
+    if (error?.name === 'AbortError') throw error;
+    entry.erros.push({
+      secao: section,
+      codigo: error?.code || 'INTERNAL_ERROR',
+      mensagem: prefix + (error instanceof AppError ? error.message : 'Falha inesperada ao consultar o PNCP.')
+    });
+  }
   async function guard(entry, section, task) {
     try {
-      return await task();
+      await task();
     } catch (error) {
-      if (signal.aborted) throw signal.reason;
-      if (error?.name === 'AbortError') throw error;
-      entry.erros.push({
-        secao: section,
-        codigo: error?.code || 'INTERNAL_ERROR',
-        mensagem: error instanceof AppError ? error.message : 'Falha inesperada ao consultar o PNCP.'
-      });
-      return null;
+      recordSectionError(entry, section, error);
     }
   }
-  async function pages(load, probeHistory) {
+  async function pages(entry, identity, resource) {
+    const probeHistory = identity.type === 'contrato' && resource === 'historico';
     const records = [];
     let mode, total;
     for (let page = 1; page <= MAX_PAGES; page++) {
-      const result = await load(page, mode);
+      let result;
+      try {
+        result = await service.documentRelated(
+          identity,
+          resource,
+          page,
+          RELATED_PAGE_SIZE,
+          signal,
+          nextId(),
+          mode,
+          budget
+        );
+      } catch (error) {
+        if (
+          !probeHistory ||
+          total === undefined ||
+          records.length < total ||
+          ['DETAIL_ITEM_LIMIT', 'OPERATION_BYTES_LIMIT', 'OPERATION_TIMEOUT', 'REQUEST_BUDGET'].includes(error?.code)
+        )
+          throw error;
+        recordSectionError(entry, resource, error, 'Não foi possível confirmar se o histórico está completo. ');
+        return records;
+      }
       if (result.total !== null) {
         assert(
           total === undefined || result.total === total,
@@ -246,13 +275,7 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
       });
     for (const resource of documentResources[type]) {
       await guard(entry, resource, async () => {
-        const records = plain(
-          await pages(
-            (page, mode) =>
-              service.documentRelated(identity, resource, page, RELATED_PAGE_SIZE, signal, nextId(), mode, budget),
-            type === 'contrato' && resource === 'historico'
-          )
-        );
+        const records = plain(await pages(entry, identity, resource));
         const hasChildren = type === 'contrato' && childResources.includes(resource);
         if (hasChildren || resource === 'arquivos') checkUniqueRecords(records);
         entry.listagens[resource] = records;
