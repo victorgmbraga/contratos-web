@@ -42,6 +42,8 @@ test('MUNICIPALITIES-03: busca sem acento, por início de nome ou de palavra, co
   assert.equal(names('', { ufs: ['AC'] }).length, 22);
   assert.equal(names('sao paulo')[0], 'São Paulo/SP');
   assert.equal(names('bom jesus pi')[0], 'Bom Jesus/PI');
+  assert.deepEqual(names('5300108', { ufs: ['SP'] }), ['Brasília/DF']);
+  assert.deepEqual(names('530010'), ['Brasília/DF']);
   // Nomes que começam com o termo vêm antes dos que só têm uma palavra iniciada por ele.
   const paulo = names('paulo', { limit: 500 });
   assert(paulo.indexOf('Paulo Afonso/BA') < paulo.indexOf('São Paulo/SP'));

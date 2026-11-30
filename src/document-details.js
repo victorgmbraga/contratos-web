@@ -149,11 +149,17 @@ function indexedValue(value) {
   if (Array.isArray(value)) {
     const items = value.filter(item => item != null && item !== '');
     if (!items.length) return null;
-    return items.every(item => typeof item !== 'object')
-      ? items.map(item => String(item)).join(', ')
-      : JSON.stringify(items);
+    if (items.every(item => typeof item !== 'object')) return items.map(item => String(item)).join(', ');
+    value = items;
   }
-  if (typeof value === 'object') return Object.keys(value).length ? JSON.stringify(value) : null;
+  if (typeof value === 'object') {
+    try {
+      return Object.keys(value).length ? JSON.stringify(value) : null;
+    } catch {
+      // Campos adicionais do índice podem exceder a profundidade suportada por JSON.stringify.
+      return null;
+    }
+  }
   return typeof value === 'string' && !value.trim() ? null : value;
 }
 function indexedType(key, value) {
@@ -240,7 +246,7 @@ const omittedFields = new Set([
 const hasIndexedValue = value => value != null && value !== '' && (!Array.isArray(value) || value.length > 0);
 function indexedField(path, title, type, value) {
   if (type === 'boolean') return { field: path, title, type, value: value === true };
-  const text = type === 'text' ? String(value) : type === 'decimal' ? decimalText(value) : scalarText(value);
+  const text = type === 'text' ? String(value) : type === 'decimal' ? optionalDecimal(value) : scalarText(value);
   if (text == null) return null;
   const field = { field: path, title, type, value: text };
   if (type === 'control') return { ...field, url: controlLink(text) };
@@ -341,19 +347,14 @@ export function indexedDocumentFields(record) {
     seen = new Set();
   const hasDescription = path => descriptionCounterparts(path).some(pair => hasIndexedValue(record[pair]));
   for (const definition of indexedDefinitions) {
-    seen.add(definition.path);
-    if (definition.path === 'id' || omittedFields.has(definition.path)) continue;
-    if (hasDescription(definition.path)) continue;
-    const value = indexedValue(record[definition.path]);
+    const path = definition.path;
+    seen.add(path);
+    if (record[path] == null || path === 'id' || omittedFields.has(path) || hasDescription(path)) continue;
+    const value = indexedValue(record[path]);
     if (value == null) continue;
-    const fieldType = own(own(indexedTypes, definition.path), type) || definition.type,
+    const fieldType = own(own(indexedTypes, path), type) || definition.type,
       resolvedType = fieldType === 'datetime' && !/\d{1,2}:\d{2}/.test(String(value)) ? 'date' : fieldType;
-    const field = indexedField(
-      definition.path,
-      own(own(indexedLabels, definition.path), type) || definition.title,
-      resolvedType,
-      value
-    );
+    const field = indexedField(path, own(own(indexedLabels, path), type) || definition.title, resolvedType, value);
     if (field) fields.push(field);
   }
   for (const [key, value] of Object.entries(record)) {

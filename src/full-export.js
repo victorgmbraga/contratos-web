@@ -1,5 +1,5 @@
 import { AppError, assert } from './errors.js';
-import { validateQuery } from './validation.js';
+import { queryableItemNumber, validateQuery } from './validation.js';
 import { project, plain, scalarText } from './adapter.js';
 import { delay, operation } from './operation.js';
 import { documentNames } from './schema.js';
@@ -258,9 +258,8 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
         const items = await service.collectItems(identity, PAGE_SIZE, signal, nextId(), budget);
         for (const item of items)
           if (item.temResultado === true) {
-            const rawNumber = scalarText(item.numeroItem)?.replace(/^0+/, '');
-            const number = rawNumber && /^\d+$/.test(rawNumber) ? Number(rawNumber) : NaN;
-            if (Number.isSafeInteger(number) && number > 0)
+            const number = queryableItemNumber(item.numeroItem);
+            if (number !== null)
               await guard(entry, `itens/${number}/resultados`, async () => {
                 item.resultados = plain(await service.itemResults(identity, number, signal, nextId(), budget)).data;
               });

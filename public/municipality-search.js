@@ -31,7 +31,8 @@ export function parseMunicipalityCatalog(data) {
 /**
  * Sem texto, mostra os municípios das UFs escolhidas ou, sem UF, as capitais. Com texto, nomes que
  * começam pelo termo vêm antes dos que têm uma palavra iniciada por ele e dos que apenas o contêm;
- * o termo também pode incluir a UF ("bom jesus pi"). As UFs escolhidas têm prioridade.
+ * o termo também pode incluir a UF ("bom jesus pi") ou ser um prefixo do código IBGE.
+ * As UFs escolhidas têm prioridade.
  * @param {Municipality[]} list
  * @param {string} query
  * @param {{ ufs?: string[], limit?: number }} [options]
@@ -44,6 +45,7 @@ export function searchMunicipalities(list, query, { ufs = [], limit = MUNICIPALI
   for (const item of list) {
     let rank;
     if (!text) rank = preferred.size ? (preferred.has(item.uf) ? 0 : -1) : item.capital ? 0 : -1;
+    else if (item.id.startsWith(text)) rank = 0;
     else {
       const withUf = `${item.text} ${item.uf.toLowerCase()}`;
       if (item.text.startsWith(text) || withUf.startsWith(text)) rank = 0;

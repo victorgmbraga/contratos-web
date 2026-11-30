@@ -97,3 +97,22 @@ test('DETAILS-COUNT-05: toda consulta relê a quantidade e usa o orçamento da o
   await assert.rejects(limited.service.details(purchase, 1, 100), error => error.code === 'REQUEST_BUDGET');
   assert.equal(limited.requests.length, 1);
 });
+
+test('Detalhes detectam números repetidos na página sem arredondar inteiros grandes', async () => {
+  const s = service([], {
+    itemQuantity: 12,
+    items: () => [...items(9), { numeroItem: '01' }],
+    handler: url =>
+      url.pathname.endsWith('/itens') && url.searchParams.get('pagina') === '2'
+        ? new Response('[{"numeroItem":9007199254740992},{"numeroItem":9007199254740993}]', {
+            headers: { 'Content-Type': 'application/json' }
+          })
+        : null
+  });
+  await assert.rejects(s.service.details(purchase, 1, 10), { code: 'SOURCE_CHANGED' });
+  const second = await s.service.details(purchase, 2, 10);
+  assert.deepEqual(
+    second.data.map(item => item.numeroItem),
+    ['9007199254740992', '9007199254740993']
+  );
+});

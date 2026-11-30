@@ -35,6 +35,8 @@ try {
     .waitFor();
   assert.equal(await options.count(), 27);
   assert.match(await page.locator('#filter-suggestions-municipios .suggestion-hint').innerText(), /5\.571 municípios/);
+  await field.press('ArrowUp');
+  assert.equal(await field.getAttribute('aria-activedescendant'), await options.last().getAttribute('id'));
   await field.fill('b');
   await page.waitForFunction(() =>
     [...document.querySelectorAll('#filter-suggestions-municipios .suggestion')].every(node =>
@@ -43,7 +45,8 @@ try {
   );
   assert.equal(await options.count(), 50);
   assert.match(await page.locator('#filter-suggestions-municipios .suggestion-hint').innerText(), /Mostrando 50 de/);
-  await field.fill('brasília');
+  await field.fill('5300108');
+  assert.equal(await options.count(), 1);
   await page.locator('#filter-suggestions-municipios .suggestion[data-value="5300108"]').click();
   assert.equal(await page.locator('#filter-selected-municipios .selected-option').innerText(), 'Brasília/DF ×');
   assert(!pncp.some(url => url.includes('/suggest')), 'Municípios não consultam o autocomplete do PNCP');

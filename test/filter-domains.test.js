@@ -229,7 +229,7 @@ test('FILTER-09: falha de proxy com código numérico mantém erro de transporte
   }
 });
 
-test('Domínio fechado ausente ou malformado é consultado novamente após DOMAIN_UNAVAILABLE', async () => {
+test('Primeira busca renova o domínio fechado ausente ou malformado no cache', async () => {
   for (const filtros of [{}, { modalidades: false }]) {
     let calls = 0;
     const s = service([document(1)], {
@@ -242,8 +242,6 @@ test('Domínio fechado ausente ou malformado é consultado novamente após DOMAI
     await s.domains('edital', null, undefined, undefined, 'fontes');
     assert.equal(calls, 1, 'Ausência da lista parcial de sugestões preserva o cache');
     const input = query({ pncp_filters: { modalidades: ['6'] } });
-    await assert.rejects(s.execute(input), { code: 'DOMAIN_UNAVAILABLE' });
-    assert.equal(calls, 1);
     assert.equal((await s.execute(input)).data.length, 1);
     assert.equal(calls, 2);
   }
@@ -275,7 +273,7 @@ test('Busca renova os domínios reutilizados uma vez e compartilha a atualizaç�
   const s = service([document(1)], {
     handler: async url => {
       if (!url.pathname.endsWith('/filters')) return null;
-      if (++calls === 1) return json({ filters: { modalidades: [{ id: 1 }], item_tipos: [{ id: 'M' }] } });
+      if (++calls === 1) return json({ filters: { modalidades: [{ id: 1 }] } });
       refreshing.resolve();
       await updated.promise;
       return json({ filters: { modalidades: [{ id: 6 }], item_tipos: [{ id: 'S' }] } });
@@ -297,6 +295,31 @@ test('Busca renova os domínios reutilizados uma vez e compartilha a atualizaç�
     s.requests.filter(url => !url.pathname.endsWith('/filters')).map(url => url.searchParams.get('modalidades')),
     ['6', '6']
   );
+});
+
+test('Buscas simultâneas compartilham uma única tentativa de recuperar um domínio fechado ainda ausente', async () => {
+  let calls = 0;
+  const refreshing = Promise.withResolvers(),
+    updated = Promise.withResolvers();
+  const { service: s, requests } = service([document(1)], {
+    handler: async url => {
+      if (!url.pathname.endsWith('/filters')) return null;
+      if (++calls === 2) {
+        refreshing.resolve();
+        await updated.promise;
+      }
+      return json({ filters: {} });
+    }
+  });
+  await s.domains('edital');
+  const input = query({ pncp_filters: { modalidades: ['6'] } });
+  const first = assert.rejects(s.execute(input), { code: 'DOMAIN_UNAVAILABLE' });
+  await refreshing.promise;
+  const second = assert.rejects(s.execute(input), { code: 'DOMAIN_UNAVAILABLE' });
+  updated.resolve();
+  await Promise.all([first, second]);
+  assert.equal(calls, 2);
+  assert.equal(requests.length, 2);
 });
 
 test('Renovação de catálogo fechado usa o orçamento da busca', async () => {

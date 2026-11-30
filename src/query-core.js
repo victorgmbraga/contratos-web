@@ -1,6 +1,13 @@
 import { assert } from './errors.js';
-import { validateQuery, validateDomains, validateSuggest, validateDocument, validateDetailPage } from './validation.js';
-import { project, projectSearchRow, plain, scalarText } from './adapter.js';
+import {
+  validateQuery,
+  validateDomains,
+  validateSuggest,
+  validateDocument,
+  validateDetailPage,
+  itemNumberKey
+} from './validation.js';
+import { project, projectSearchRow, plain } from './adapter.js';
 import { operation, delay } from './operation.js';
 import { csvWriter } from './csv.js';
 import { createExportIdentityCheck } from './export-identity.js';
@@ -53,7 +60,7 @@ export class QueryService {
    * Domínios compartilhados entre a pré-carga da interface e a validação das consultas.
    * Guarda a promessa para que chamadas simultâneas reutilizem a mesma requisição.
    */
-  async validatedDomains(type, normatives, op, field = null, required = [], retryMissing = false) {
+  async validatedDomains(type, normatives, op, field = null, required = []) {
     const ownField = field !== null && (Object.hasOwn(catalogDomains, field) || Object.hasOwn(referenceDomains, field));
     const key = ownField ? `field:${field}` : `search:${type}:${[...(normatives || [])].sort().join('|')}`;
     let refreshed = false;
@@ -91,7 +98,7 @@ export class QueryService {
           entry === cached &&
           !refreshed &&
           !refreshing &&
-          ((missing && retryMissing) ||
+          (missing ||
             required.some(([domain, ids]) => {
               const options = domains.filters[domain];
               return ids && options?.length && !hasDomainIds(options, ids);
@@ -338,7 +345,7 @@ export class QueryService {
     try {
       const cap = field && filterCapabilities(this.config).find(c => c.name === field && c.domain_kind === 'closed');
       return {
-        ...(await this.validatedDomains(type, normatives, op, field, cap ? [[cap.domain]] : [], true)),
+        ...(await this.validatedDomains(type, normatives, op, field, cap ? [[cap.domain]] : [])),
         request_id: op.id,
         queried_at: new Date().toISOString()
       };
@@ -359,7 +366,7 @@ export class QueryService {
       op.finish();
     }
   }
-  async checkedItemPage(purchase, page, size, total, op) {
+  async checkedItemPage(purchase, page, size, total, op, seen = null) {
     const items = total === 0 ? [] : await this.client.itemPage(purchase, page, size, op);
     assert(
       items.length === Math.min(size, total - (page - 1) * size),
@@ -369,6 +376,20 @@ export class QueryService {
       {},
       true
     );
+    const numbers = seen ?? new Set();
+    for (const item of items) {
+      const number = itemNumberKey(item.numeroItem);
+      if (!number && !seen) continue;
+      assert(
+        number && !numbers.has(number),
+        'SOURCE_CHANGED',
+        'O PNCP retornou um item duplicado ou sem número válido. Atualize os itens.',
+        409,
+        {},
+        true
+      );
+      numbers.add(number);
+    }
     return plain(items);
   }
   async details(purchase, page, size, signal, requestId) {
@@ -423,22 +444,8 @@ export class QueryService {
       );
       const items = [],
         seen = new Set();
-      for (let page = 1; page <= Math.ceil(total / size); page++) {
-        const batch = await this.checkedItemPage(purchase, page, size, total, op);
-        for (const item of batch) {
-          const number = scalarText(item.numeroItem)?.replace(/^0+/, '');
-          assert(
-            number && /^\d+$/.test(number) && !seen.has(number),
-            'SOURCE_CHANGED',
-            'O PNCP retornou um item duplicado ou sem número válido. Atualize os itens.',
-            409,
-            {},
-            true
-          );
-          seen.add(number);
-          items.push(item);
-        }
-      }
+      for (let page = 1; page <= Math.ceil(total / size); page++)
+        items.push(...(await this.checkedItemPage(purchase, page, size, total, op, seen)));
       if (total > size)
         assert(
           (await this.client.itemQuantity(purchase, op)) === total,

@@ -1,6 +1,7 @@
 import { createFilterOptionsCache } from '../src/browser/filter-options-cache.js';
 import { readQueryUrl, writeQueryUrl } from '../src/browser/query-url.js';
 import { readDetailUrl, writeDetailUrl } from '../src/browser/detail-url.js';
+import { indexedDocumentFields } from '../src/document-details.js';
 import { createResultsTable } from './results-table.js';
 import { paginationIcons } from './pagination.js';
 import { initializeMobileLayout } from './mobile-layout.js';
@@ -172,9 +173,8 @@ export function createApplicationUI(
       ...result,
       data: result.data.map(row => {
         if (!row._raw) return row;
-        const lean = { ...row };
-        delete lean._raw;
-        return lean;
+        const { _raw, ...lean } = row;
+        return { ...lean, _indexedFields: indexedDocumentFields(_raw) };
       })
     };
   }

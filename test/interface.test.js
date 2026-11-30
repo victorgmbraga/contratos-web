@@ -2590,26 +2590,30 @@ test('FILTERS-UI-11: condições documentais preservam Não ao reabrir e permite
   assert.equal(ui.nodes.get('result-title').textContent, '64 editais');
 });
 
-test('FILTERS-UI-12: domínio indisponível bloqueia só seus campos e permite tentar novamente', async () => {
+test('FILTERS-UI-12: falha em /filters preserva /suggest e permite recarregar domínio fechado', async () => {
   let failed = true;
   const ui = await interfaceFixture({
-    domainHandler: async (payload, options, core) =>
-      failed
-        ? { error: { message: 'Origem indisponível' } }
-        : core.domains(payload.type, payload.normatives, options.signal, null, payload.field)
+    itemFetcher: url =>
+      failed && new URL(url).pathname.endsWith('/filters')
+        ? Response.json({ message: 'Origem indisponível' }, { status: 400 })
+        : demoFetch(url)
   });
   await ui.nodes.get('filters-button').fire('click');
-  assert.equal(ui.field('fontes').disabled, true);
-  assert.equal(ui.nodes.get('filter-error-fontes').hidden, false);
-  await ui.editFilter('fontes', ['3']);
-  assert.deepEqual(ui.draft().pncp_filters, {});
+  assert.equal(ui.field('modalidades').disabled, true);
+  assert.equal(ui.nodes.get('filter-error-modalidades').hidden, false);
+  const input = ui.field('fontes');
+  assert.equal(input.disabled, false);
+  input.value = 'Compras.gov';
+  await input.fire('input');
+  const list = ui.nodes.get('filter-suggestions-fontes');
+  assert(await until(() => list.children[0]?.dataset.value === '3'));
+  assert.deepEqual(ui.suggestRequests, [{ type: 'edital', field: 'fontes', q: 'Compras.gov', size: 20 }]);
+  await list.children[0].fire('click');
   await ui.editFilter('srp', false);
-  assert.deepEqual(ui.draft().pncp_filters, { srp: false });
-  failed = false;
-  await ui.nodes.get('filter-error-fontes').children.at(-1).fire('click');
-  assert.equal(ui.field('fontes').disabled, false);
-  await ui.editFilter('fontes', ['3']);
   assert.deepEqual(ui.draft().pncp_filters, { srp: false, fontes: ['3'] });
+  failed = false;
+  await ui.nodes.get('filter-error-modalidades').children.at(-1).fire('click');
+  assert.equal(ui.field('modalidades').disabled, false);
 });
 
 test('FILTERS-UI-13: filtros de itens usam domínios', async () => {
@@ -4152,26 +4156,52 @@ test('TABLE-STATE-02: após falha de novos critérios, repetir usa a busca falha
   assert.equal(params.get('pagina'), '2');
 });
 
-test('CACHE-UI-02: página em cache não conserva o registro bruto e detalhes consultam a fonte nativa', async () => {
-  const rows = Array.from({ length: 150 }, (_, i) =>
-    project({ ...demoDocuments[i % demoDocuments.length], id: `bench-${i}`, numero_controle_pncp: `bench-${i}` })
-  );
+test('CACHE-UI-02: página em cache preserva detalhes indexados de editais com ou sem identidade conflitante', async () => {
+  const source = service([
+    document(1, { informacao_complementar: 'Condições da contratação', usuario_nome: 'Fonte regular' }),
+    document(2, {
+      informacao_complementar: 'Condições do edital com conflito',
+      valor_global: 'não informado',
+      usuario_nome: 'Fonte com conflito',
+      link_sistema_origem: 'https://example.test/edital/2',
+      numero_controle_pncp: '00000000000000-1-000001/2026'
+    }),
+    ...Array.from({ length: 99 }, (_, i) => document(i + 3))
+  ]);
   const ui = await interfaceFixture({
-    queryHandler: async (input, options, core) => ({
-      ...(await core.execute({ ...input, q: '', size: 100 }, options.signal)),
-      data: rows.slice((input.page - 1) * 100, input.page * 100),
-      total: rows.length,
-      last_page: 2,
-      last_row: rows.length
-    })
+    queryHandler: (input, { signal }) => source.service.execute(input, signal)
   });
+  const inspect = async () => {
+    const rows = ui.rows().slice(0, 2);
+    assert.equal(rows[1]._identity_conflict, true);
+    const snapshots = [];
+    for (const row of rows) {
+      await ui.openDocument(row);
+      const [grid] = ui.nodes.get('detail-panel-detalhes').children;
+      if (row._identity_conflict) assert(grid.children.every(field => field.children[1].children.length === 0));
+      snapshots.push(grid.children.map(({ children: [label, value] }) => [label.textContent, value.textContent]));
+      ui.nodes.get('details-dialog').close();
+    }
+    return snapshots;
+  };
+  const original = await inspect();
+  assert(
+    original[0].some(([label, value]) => label === 'Informações complementares' && value === 'Condições da contratação')
+  );
+  assert(
+    original[1].some(
+      ([label, value]) => label === 'Informações complementares' && value === 'Condições do edital com conflito'
+    )
+  );
   await ui.pageChange(2);
   await ui.pageChange(1);
-  const row = ui.rows()[0];
-  assert(row);
-  assert(!Object.hasOwn(row, '_raw'));
-  await ui.openDocument(row);
-  assert.equal(ui.documentRequests.length, 1);
+  assert(ui.rows().every(row => !Object.hasOwn(row, '_raw')));
+  assert.deepEqual(await inspect(), original);
+  assert.deepEqual(
+    ui.requests.map(query => query.page),
+    [1, 2]
+  );
+  assert.deepEqual(ui.documentRequests, []);
 });
 
 test('CACHE-UI-01: revisitar uma página em cache não repete a consulta', async () => {
@@ -4302,12 +4332,13 @@ test('DETAILS-RESULTS-01: resultados homologados carregam ao abrir a aba Itens, 
   const ui = await interfaceFixture({
     itemFetcher: url => {
       const path = new URL(url).pathname;
-      if (path.endsWith('/itens/quantidade')) return Promise.resolve(2);
+      if (path.endsWith('/itens/quantidade')) return Promise.resolve(3);
       if (path.endsWith('/itens'))
         return Promise.resolve(
           new Response(
-            `[{"numeroItem":1,"descricao":"Memória","valorUnitarioEstimado":1719.81,"quantidade":2,"valorTotal":3439.62,"temResultado":true},
-              {"numeroItem":2,"descricao":"Cabo","valorUnitarioEstimado":10,"quantidade":1,"valorTotal":10,"temResultado":false}]`,
+            `[{"numeroItem":"01","descricao":"Memória","valorUnitarioEstimado":1719.81,"quantidade":2,"valorTotal":3439.62,"temResultado":true},
+              {"numeroItem":2,"descricao":"Cabo","valorUnitarioEstimado":10,"quantidade":1,"valorTotal":10,"temResultado":false},
+              {"numeroItem":9007199254740993,"descricao":"Monitor","temResultado":true}]`,
             { headers: { 'Content-Type': 'application/json' } }
           )
         );
@@ -4323,7 +4354,10 @@ test('DETAILS-RESULTS-01: resultados homologados carregam ao abrir a aba Itens, 
     }
   });
   await ui.openDocument(project(document(1)));
-  assert(ui.all.some(n => n.className === 'item-card'));
+  assert.deepEqual(
+    ui.all.filter(n => n.className === 'item-card').map(n => n.children[0].textContent),
+    ['Item 01', 'Item 2', 'Item 9007199254740993']
+  );
   assert.equal(ui.resultRequests.length, 0, 'A aba Detalhes visível não consulta resultados');
   await ui.nodes.get('detail-tab-itens').fire('click');
   assert(await until(() => ui.all.some(n => n.className === 'item-results-list')));

@@ -2,6 +2,7 @@ import { createPagination } from './pagination.js';
 import { renderItemResults } from './item-results.js';
 import { money, date, time, fmtInt, quantity, formatCnpj, formatCpfCnpj } from './format.js';
 import { detailDocumentPath, writeDetailUrl } from '../src/browser/detail-url.js';
+import { queryableItemNumber } from '../src/validation.js';
 import {
   controlDocument,
   controlLink,
@@ -259,7 +260,7 @@ export function createDetailsPanel({
       ...complementary.map(field => ({ ...field, wide: true }))
     ];
   }
-  function appendFields(container, fields, className = 'related-values') {
+  function appendFields(container, fields, className = 'related-values', links = true) {
     const values = el('dl', undefined, className);
     for (const field of fields) {
       const wrap = el('div'),
@@ -283,11 +284,9 @@ export function createDetailsPanel({
                     : type === 'cpf-cnpj'
                       ? formatCpfCnpj(field.value)
                       : String(field.value);
-      const link = field.document
-        ? internalControlAnchor(text, field.document)
-        : field.url
-          ? safeAnchor(text, field.url)
-          : null;
+      const link =
+        links &&
+        (field.document ? internalControlAnchor(text, field.document) : field.url && safeAnchor(text, field.url));
       if (link) value.append(link);
       else value.textContent = text;
       if (field.highlight) wrap.className = 'detail-highlight';
@@ -760,17 +759,14 @@ export function createDetailsPanel({
         }),
         'schema'
       );
-    const fields = kind === 'edital' && doc._raw ? indexedDocumentFields(doc._raw) : schemaFields(doc);
-    if (doc._identity_conflict)
-      for (const field of fields) {
-        delete field.url;
-        delete field.document;
-      }
+    const indexedFields = row => row._indexedFields ?? (row._raw ? indexedDocumentFields(row._raw) : null);
+    const indexed = kind === 'edital' ? indexedFields(doc) : null;
+    const fields = indexed ?? schemaFields(doc);
     const detailPanel = el('section', undefined, 'detail-information');
-    let grid = appendFields(detailPanel, prioritizeFields(kind, fields), 'detail-grid');
+    let grid = appendFields(detailPanel, prioritizeFields(kind, fields), 'detail-grid', !doc._identity_conflict);
     const updateDetails = addTab('detalhes', 'Detalhes', detailPanel);
     updateDetails(fields.length, 'loaded');
-    const forceDetails = !!(doc._detail_from_url || doc._direct_link || (kind === 'edital' && !doc._raw));
+    const forceDetails = !!(doc._detail_from_url || doc._direct_link || (kind === 'edital' && !indexed));
     if (doc._identity_conflict) {
       detailPanel.append(el('p', 'O PNCP retornou identificadores conflitantes para este documento.', 'items-status'));
     } else if (kind !== 'edital' || forceDetails) {
@@ -814,7 +810,7 @@ export function createDetailsPanel({
               const row = await searchRowFor(identity, searchReady, doc, detailController.signal);
               if (!session.current('detail', token)) return;
               if (row) {
-                const fallbackFields = row._raw ? indexedDocumentFields(row._raw) : schemaFields(row);
+                const fallbackFields = indexedFields(row) ?? schemaFields(row);
                 if (fallbackFields.length) {
                   const holder = el('div');
                   grid = appendFields(holder, prioritizeFields(kind, fallbackFields), 'detail-grid');
@@ -890,7 +886,7 @@ export function createDetailsPanel({
         pendingResults = [];
         return Promise.all(loads.map(load => load()));
       }
-      function itemResultBlock(card, item, signal) {
+      function itemResultBlock(card, item, number, signal) {
         const block = el('section', undefined, 'item-results'),
           status = el('p', 'Resultado homologado: aguardando consulta.', 'items-status item-results-status'),
           retryResult = el('button', 'Tentar consultar o resultado', 'button small');
@@ -910,7 +906,7 @@ export function createDetailsPanel({
               () =>
                 service.call(
                   'itemResults',
-                  { document: { type: 'edital', ...doc._purchase }, item: item.numeroItem },
+                  { document: { type: 'edital', ...doc._purchase }, item: number },
                   { signal }
                 ),
               signal
@@ -986,8 +982,10 @@ export function createDetailsPanel({
               values.append(field);
             }
             card.append(values);
-            if (item.temResultado === true && Number.isSafeInteger(item.numeroItem) && item.numeroItem > 0)
-              pendingResults.push(itemResultBlock(card, item, cardsSignal));
+            if (item.temResultado === true) {
+              const number = queryableItemNumber(item.numeroItem);
+              if (number !== null) pendingResults.push(itemResultBlock(card, item, number, cardsSignal));
+            }
             list.append(card);
           }
           if (!result.data.length) list.append(el('p', 'Esta contratação não possui itens.', 'panel-note'));

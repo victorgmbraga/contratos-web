@@ -1,6 +1,6 @@
 import { isCnpj } from './cnpj.js';
 import { assert, checkKeys } from './errors.js';
-import { isPlainObject } from './adapter.js';
+import { isPlainObject, scalarText } from './adapter.js';
 import { filterCapabilities, reserved, documentStatuses, documentOrders, MAX_QUERY_TEXT } from './schema.js';
 
 export function validateDocumentType(type) {
@@ -77,6 +77,14 @@ export function validateDetailPage(page, size) {
     'INVALID_PAGINATION',
     'Paginação de detalhes inválida.'
   );
+}
+export function itemNumberKey(value) {
+  const text = scalarText(value)?.replace(/^0+/, '');
+  return /^\d+$/.test(text ?? '') ? text : null;
+}
+export function queryableItemNumber(value) {
+  const number = Number(itemNumberKey(value));
+  return Number.isSafeInteger(number) && number > 0 ? number : null;
 }
 
 export const validDate = s =>

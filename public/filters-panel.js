@@ -570,9 +570,10 @@ export function createFiltersPanel({
     syncFilterEditor(editor);
   }
   function filterDomainError(editor, error) {
-    if (openFilterEditor === editor) closeFilterDropdown();
-    editor.input.disabled = true;
+    editor.input.disabled = editor.cap.domain_kind !== 'suggest';
     editor.input.setAttribute('aria-busy', 'false');
+    if (!editor.input.disabled) return;
+    if (openFilterEditor === editor) closeFilterDropdown();
     editor.error.replaceChildren(el('span', error.message + ' '));
     editor.error.hidden = false;
     const retry = el('button', 'Tentar novamente', 'text-button');
@@ -703,13 +704,12 @@ export function createFiltersPanel({
     if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
       event.preventDefault();
       if (openFilterEditor !== editor) openFilterDropdown(editor);
-      const length = editor.choices?.length || 0;
+      const length = editor.choices?.length || 0,
+        index = editor.activeIndex ?? -1;
       if (!length) return;
       activeFilterChoice(
         editor,
-        event.key === 'ArrowDown'
-          ? ((editor.activeIndex ?? -1) + 1) % length
-          : ((editor.activeIndex ?? 0) - 1 + length) % length
+        event.key === 'ArrowDown' ? (index + 1) % length : (Math.max(0, index) - 1 + length) % length
       );
     } else if (event.key === 'Enter' && openFilterEditor === editor) {
       event.preventDefault();
