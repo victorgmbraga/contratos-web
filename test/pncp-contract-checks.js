@@ -117,19 +117,26 @@ export async function probePncp(url, { signal, fetcher = fetch, origin }) {
   return response;
 }
 
-export async function checkCors(signal, fetcher) {
+export async function checkCors(path, { signal, fetcher }) {
   const origin = 'https://contratos-web.net.br';
-  const response = await probePncp(
-    'https://pncp.gov.br/api/search?tipos_documento=edital&status=todos&ordenacao=-data&pagina=1&tam_pagina=10',
-    { signal, fetcher, origin }
-  );
+  const response = await probePncp(`https://pncp.gov.br${path}`, { signal, fetcher, origin });
   const allowed = response.headers.get('Access-Control-Allow-Origin');
   expect(
     allowed === '*' || allowed === origin,
     `HTTP ${response.status}: Access-Control-Allow-Origin ${allowed === null ? 'ausente' : `inválido (${allowed})`} para ${origin}`
   );
-  expect(response.ok, `HTTP ${response.status} na busca com Origin ${origin}`);
+  expect(response.ok, `HTTP ${response.status} em ${path} com Origin ${origin}`);
   return `HTTP ${response.status}, Access-Control-Allow-Origin ${allowed}`;
+}
+
+export function checkFilterSample({ data, total }, base, filters) {
+  expect(total > 0 && total < base, `${fmt(total)} de ${fmt(base)}: o filtro não restringiu`);
+  if (filters.ufs) {
+    expect(data.length > 0, 'PNCP informou resultados de UF sem devolver a amostra.');
+    const divergent = data.find(row => !filters.ufs.includes(row.uf));
+    expect(!divergent, `UF esperada ${filters.ufs.join(', ')}; recebida ${divergent?.uf ?? 'ausente'}.`);
+  }
+  return `${fmt(total)} de ${fmt(base)}`;
 }
 
 export async function checkTemporalStatus(total, baseTotals) {

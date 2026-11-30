@@ -6,7 +6,14 @@ import { AppError } from '../src/errors.js';
 import { PncpClient } from '../src/pncp-core.js';
 import { QueryService } from '../src/query-core.js';
 import { config, document, service as queryFixture } from './helpers.js';
-import { checkCors, checkDescendingValue, checkTemporalStatus, retryCheck, runChecks } from './pncp-contract-checks.js';
+import {
+  checkCors,
+  checkDescendingValue,
+  checkFilterSample,
+  checkTemporalStatus,
+  retryCheck,
+  runChecks
+} from './pncp-contract-checks.js';
 
 function fixture() {
   const requests = [],
@@ -253,13 +260,16 @@ test('PNCP-CONTRACT-08: CORS distingue ausência de permissão de indisponibilid
       const requests = [];
       const outcome = await retryCheck(
         () =>
-          checkCors(signal, async (url, init) => {
-            requests.push([new URL(url), init]);
-            if (httpStatus === null) throw new TypeError('fetch failed');
-            return new Response('{}', {
-              status: httpStatus,
-              headers: header === null ? {} : { 'Access-Control-Allow-Origin': header }
-            });
+          checkCors('/api/search', {
+            signal,
+            fetcher: async (url, init) => {
+              requests.push([new URL(url), init]);
+              if (httpStatus === null) throw new TypeError('fetch failed');
+              return new Response('{}', {
+                status: httpStatus,
+                headers: header === null ? {} : { 'Access-Control-Allow-Origin': header }
+              });
+            }
           }),
         { wait: async () => {} }
       );
@@ -280,13 +290,24 @@ test('PNCP-CONTRACT-08: CORS distingue ausência de permissão de indisponibilid
 test('PNCP-CONTRACT-09: o prazo cancela a sondagem direta de CORS', async () => {
   const deadline = new AbortController();
   const reason = new Error('Prazo global esgotado.');
-  const probing = checkCors(
-    deadline.signal,
-    async (_url, { signal }) =>
+  const probing = checkCors('/api/search/filters?tipos_documento=edital', {
+    signal: deadline.signal,
+    fetcher: async (_url, { signal }) =>
       new Promise((_, reject) => {
         signal.addEventListener('abort', () => reject(signal.reason), { once: true });
       })
-  );
+  });
   deadline.abort(reason);
   await assert.rejects(probing, error => error === reason);
+});
+
+test('PNCP-CONTRACT-10: filtro de UF confere cada linha além da redução do total', () => {
+  const filters = { ufs: ['DF'] };
+  assert.equal(checkFilterSample({ total: 8, data: [{ uf: 'DF' }] }, 20, filters), '8 de 20');
+  assert.throws(
+    () => checkFilterSample({ total: 8, data: [{ uf: 'DF' }, { uf: 'SP' }] }, 20, filters),
+    /UF esperada DF; recebida SP/
+  );
+  assert.throws(() => checkFilterSample({ total: 8, data: [] }, 20, filters), /sem devolver a amostra/);
+  assert.throws(() => checkFilterSample({ total: 20, data: [{ uf: 'DF' }] }, 20, filters), /não restringiu/);
 });

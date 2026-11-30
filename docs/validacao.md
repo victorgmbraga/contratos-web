@@ -216,7 +216,7 @@ Os testes do CI usam dados sintéticos e não percebem mudanças na API do PNCP,
 - os operadores das dicas de busca (E, `OR`, `NOT`, aspas), a busca com 1.000 caracteres e as buscas prontas abaixo da janela de 10.000 resultados;
 - listas de filtros, catálogo de países, sugestões (o PNCP responde 400 com menos de três caracteres) e o código IBGE dos municípios;
 - ordenação decrescente por valor em editais e atas, comparando os valores estimados como decimais exatos. A checagem ignora nulos e exige dois valores distintos para concluir;
-- permissão de CORS na busca, enviando `Origin: https://contratos-web.net.br` sem credenciais e conferindo `Access-Control-Allow-Origin`;
+- permissão de CORS na busca, nos filtros e nos detalhes de compra e contrato, enviando `Origin: https://contratos-web.net.br` sem credenciais e conferindo `Access-Control-Allow-Origin`;
 - detalhes, itens, resultado homologado de item e listagens relacionadas (`arquivos` e `historico`) dos documentos de referência usados pelo diagnóstico.
 
 Falhas temporárias de rede e respostas HTTP 429 ou 5xx têm novas tentativas. Ao atingir o prazo global de 24 minutos, a execução cancela requisições e esperas pendentes e registra a checagem interrompida e as não executadas. O resumo do workflow inclui o relatório parcial. Uma quebra de contrato detectada gera código 1 e abre a issue "Verificação semanal do PNCP falhou" ou comenta na que estiver aberta. Uma execução inconclusiva gera código 2 e um aviso no workflow. Para rodar localmente, use `node test/pncp-contract.mjs`.

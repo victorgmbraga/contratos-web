@@ -10,6 +10,7 @@ import { parsePresets, presetSearch, readSearch } from '../public/search-library
 import {
   checkCors,
   checkDescendingValue,
+  checkFilterSample,
   checkTemporalStatus,
   expect,
   fmt,
@@ -31,7 +32,13 @@ const total = async (type, q = '', pncp_filters = {}, extra = {}) =>
 const schema = await call('schema', {});
 const recent = new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10);
 
-check('CORS na busca a partir da origem publicada', () => checkCors(signal));
+for (const [label, path] of [
+  ['busca', '/api/search?tipos_documento=edital&status=todos&ordenacao=-data&pagina=1&tam_pagina=10'],
+  ['filtros', '/api/search/filters?tipos_documento=edital'],
+  ['detalhes da compra', '/api/consulta/v1/orgaos/00394452000103/compras/2026/21678'],
+  ['detalhes do contrato', '/api/pncp/v1/orgaos/10870883000144/contratos/2021/30']
+])
+  check(`CORS em ${label} a partir da origem publicada`, () => checkCors(path, { signal }));
 
 for (const type of ['edital', 'ata', 'contrato']) {
   check(`Busca e colunas padrão de ${type}`, async () => {
@@ -73,12 +80,8 @@ const baseTotals = {};
 for (const [type, label, filters] of filterChecks)
   check(`Filtro ${label} em ${type}`, async () => {
     baseTotals[type] ??= await total(type);
-    const filtered = await total(type, '', filters);
-    expect(
-      filtered > 0 && filtered < baseTotals[type],
-      `${fmt(filtered)} de ${fmt(baseTotals[type])}: o filtro não restringiu`
-    );
-    return `${fmt(filtered)} de ${fmt(baseTotals[type])}`;
+    const filtered = await call('execute', { query: { document_type: type, pncp_filters: filters, size: 10 } });
+    return checkFilterSample(filtered, baseTotals[type], filters);
   });
 
 check('Status temporal de editais e contratos', () => checkTemporalStatus(total, baseTotals));
