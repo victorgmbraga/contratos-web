@@ -1,4 +1,5 @@
 import { assert } from '../errors.js';
+import { unpadSequence } from '../adapter.js';
 import { validateDocument } from '../validation.js';
 import { documentResources } from '../document-details.js';
 
@@ -18,8 +19,8 @@ export function detailDocumentPath(document) {
     document.type,
     document.cnpj,
     document.ano,
-    ...(document.type === 'ata' ? [BigInt(document.sequencial_compra).toString()] : []),
-    BigInt(document.sequencial).toString()
+    ...(document.type === 'ata' ? [unpadSequence(document.sequencial_compra)] : []),
+    unpadSequence(document.sequencial)
   ].join('/');
 }
 
@@ -49,9 +50,9 @@ export function readDetailUrl(href) {
     sequencial: parts.at(-1),
     ...(type === 'ata' ? { sequencial_compra: parts[3] } : {})
   };
-  detailDocumentPath(document);
-  document.sequencial = BigInt(document.sequencial).toString();
-  if (type === 'ata') document.sequencial_compra = BigInt(document.sequencial_compra).toString();
+  validateDocument(document);
+  document.sequencial = unpadSequence(document.sequencial);
+  if (type === 'ata') document.sequencial_compra = unpadSequence(document.sequencial_compra);
   const tab = params.get('aba') ?? 'detalhes';
   assert(detailTabs(type).includes(tab), 'INVALID_URL_PARAMETERS', 'Aba indisponível para este tipo de documento.');
   return { document, tab };

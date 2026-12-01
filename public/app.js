@@ -87,8 +87,7 @@ export function createApplicationUI(
   const session = createSession();
   let filterOptionsCache;
   let selectMenus;
-  let urlMode = 'replace',
-    urlError = null,
+  let urlError = null,
     tableReady = false,
     queryRequested = false,
     exportWarning = false,
@@ -142,18 +141,14 @@ export function createApplicationUI(
   function resultCacheKey(query) {
     return writeQueryUrl('https://cache.invalid/', query, state.schema);
   }
+  const criteriaKey = query => resultCacheKey({ ...query, page: 1 });
   function labelSignal(query) {
-    const key = resultCacheKey({ ...query, page: 1 });
+    const key = criteriaKey(query);
     if (labelCriteria?.key !== key || labelCriteria.controller.signal.aborted) {
       labelCriteria?.controller.abort();
       labelCriteria = { key, controller: new AbortController() };
     }
     return labelCriteria.controller.signal;
-  }
-  function pruneResultCache() {
-    const now = Date.now();
-    for (const [key, entry] of state.resultCache) if (now - entry.at >= RESULT_CACHE_TTL) state.resultCache.delete(key);
-    while (state.resultCache.size > RESULT_CACHE_LIMIT) state.resultCache.delete(state.resultCache.keys().next().value);
   }
   function takeCachedResult(query) {
     const key = resultCacheKey(query),
@@ -178,21 +173,25 @@ export function createApplicationUI(
       })
     };
   }
+  function pruneResultCache(criteria, outdated) {
+    const at = Date.now();
+    for (const [key, entry] of state.resultCache)
+      if (at - entry.at >= RESULT_CACHE_TTL || (entry.criteria === criteria && outdated(entry.result)))
+        state.resultCache.delete(key);
+    while (state.resultCache.size > RESULT_CACHE_LIMIT) state.resultCache.delete(state.resultCache.keys().next().value);
+  }
   function storeCachedResult(query, result) {
-    state.resultCache.set(resultCacheKey(query), { at: Date.now(), result: cacheableResult(result) });
-    pruneResultCache();
+    const criteria = criteriaKey(query);
+    state.resultCache.set(resultCacheKey(query), { at: Date.now(), criteria, result: cacheableResult(result) });
+    pruneResultCache(criteria, cached => cached.total !== result.total);
   }
-  function syncQueryUrl(query) {
-    const mode = urlMode;
-    urlMode = 'push';
-    if (!window.location?.href || !window.history) return;
-    const href = writeDetailUrl(writeQueryUrl(window.location.href, query, state.schema), state.detailSelection);
-    if (href !== window.location.href)
-      window.history[mode === 'replace' ? 'replaceState' : 'pushState'](null, '', href);
+  function syncQueryUrl(query, mode) {
+    const href = window.location?.href;
+    if (href) syncDetailUrl(mode, writeQueryUrl(href, query, state.schema));
   }
-  function syncDetailUrl(mode = 'push') {
-    if (!window.location?.href || !window.history) return;
-    const href = writeDetailUrl(window.location.href, state.detailSelection);
+  function syncDetailUrl(mode = 'push', base = window.location?.href) {
+    if (!base || !window.history) return;
+    const href = writeDetailUrl(base, state.detailSelection);
     if (href !== window.location.href)
       window.history[mode === 'replace' ? 'replaceState' : 'pushState'](null, '', href);
   }
@@ -243,9 +242,10 @@ export function createApplicationUI(
     button.dataset.view = next;
   }
   function setConnectivity(message, kind = 'warning') {
+    if (kind !== 'offline' && window.navigator?.onLine === false) return;
     const node = $('connectivity-notice');
     if (!node) return;
-    node.textContent = message || '';
+    node.textContent = message;
     node.dataset.kind = kind;
     node.hidden = !message;
     if (message) announce(message, kind === 'offline');
@@ -317,20 +317,19 @@ export function createApplicationUI(
     );
     if (busy || !ready) closeExportMenu();
   }
-  function status(value, query = state.query) {
+  function status(value) {
     const searchHadFocus = document.activeElement === $('search-button'),
       cancelHadFocus = document.activeElement === $('cancel-button');
     state.status = value;
     const busy = value === 'loading';
-    if (busy) {
-      tooltips.hideTooltips();
-      $('result-status').textContent = '';
-    }
     $('table-loader').hidden = !busy;
     $('results-table').setAttribute('aria-busy', String(busy));
     $('results-table').inert = busy;
     state.table?.setStatus(value);
     if (busy) {
+      tooltips.hideTooltips();
+      $('result-status').textContent = '';
+      const query = state.query;
       const label = documentName(query.document_type).plural;
       $('table-loader-title').textContent =
         query.page > 1
@@ -561,7 +560,7 @@ export function createApplicationUI(
     void filters.resolveLabels(query, labels, result.data).then(() => {
       if (!labels.aborted) updateFilterChips();
     });
-    if (window.navigator?.onLine !== false) setConnectivity('');
+    setConnectivity('');
     $('result-info').hidden = false;
     renderPlaceholder(query, result.data.length === 0);
     state.table.setSortOrder?.(query.order);
@@ -587,7 +586,7 @@ export function createApplicationUI(
     state.table.renderPage({ rows: result.data, page: result.page, pageSize: result.size, lastPage: result.last_page });
     status(result.data.length ? 'success' : 'empty');
   }
-  async function loadResultsPage(targetPage, { force = false, cache = false } = {}) {
+  async function loadResultsPage(targetPage, mode = 'push', cache = false) {
     if (!state.query) return { data: [], last_page: 1, last_row: 0 };
     queryRequested = true;
     const query = clone(state.query);
@@ -603,26 +602,26 @@ export function createApplicationUI(
     state.exportAbort = null;
     if (supersededExport) exportWarning = true;
     const seq = session.next('query');
-    const controller = new AbortController();
-    state.abort = controller;
-    const cached = cache && !force ? takeCachedResult(query) : null;
+    const cached = cache ? takeCachedResult(query) : null;
     if (cached) {
       state.abort = null;
-      syncQueryUrl(query);
+      syncQueryUrl(query, mode);
       renderResult(cached, query, labels);
       return cached;
     }
-    status('loading', query);
+    const controller = new AbortController();
+    state.abort = controller;
+    if (!state.lastResult) state.table.setSortOrder?.(query.order);
+    status('loading');
     notice('');
     try {
-      syncQueryUrl(query);
+      syncQueryUrl(query, mode);
       const result = /** @type {SearchResult} */ (
         await service.call('execute', { query }, { signal: controller.signal })
       );
       if (!session.current('query', seq)) throw new DOMException('Resposta anterior descartada.', 'AbortError');
       storeCachedResult(query, result);
       renderResult(result, query, labels);
-      setConnectivity('');
       return result;
     } catch (error) {
       if (session.current('query', seq)) {
@@ -635,6 +634,7 @@ export function createApplicationUI(
           if (error.code === 'PAGE_OUT_OF_RANGE') {
             const page = error.details?.last_page;
             if (Number.isSafeInteger(page) && page > 0 && page < query.page) {
+              pruneResultCache(criteriaKey(query), cached => cached.last_page > page);
               $('retry-button').dataset.page = String(page);
               $('retry-button').textContent = `Ir para a página ${page}`;
             }
@@ -645,7 +645,7 @@ export function createApplicationUI(
             error.retryable ||
             ['PNCP_UNAVAILABLE', 'PNCP_TRANSPORT_ERROR', 'PNCP_TIMEOUT', 'OPERATION_TIMEOUT'].includes(error.code)
           )
-            setConnectivity('O PNCP está instável. A tabela mantém o último resultado confirmado.', 'warning');
+            setConnectivity('O PNCP está instável. A tabela mantém o último resultado confirmado.');
         }
       }
       throw error;
@@ -653,17 +653,14 @@ export function createApplicationUI(
       if (session.current('query', seq)) state.abort = null;
     }
   }
-  /** @param {number} page @param {string} [mode] @param {{cache?: boolean, force?: boolean}} [options] */
-  function loadPage(page, mode = 'push', options = { cache: true }) {
-    state.query.page = page;
-    urlMode = mode;
-    return loadResultsPage(page, options).catch(() => {});
+  function loadPage(page, mode = 'push', cache = true) {
+    return loadResultsPage(page, mode, cache).catch(() => {});
   }
   function refreshResults() {
     if (!state.lastQuery || state.status === 'loading') return;
     state.query = clone(state.lastQuery);
     updateCriteria();
-    return loadPage(state.query.page, 'push', { force: true });
+    return loadPage(state.query.page, 'push', false);
   }
   function changePage(page) {
     if (!state.lastQuery || state.status === 'loading') return;
@@ -679,7 +676,7 @@ export function createApplicationUI(
     state.query.order = order;
     urlError = null;
     updateCriteria();
-    return loadPage(1, 'push', { force: true });
+    return loadPage(1, 'push', false);
   }
   /** @param {import('../types/contracts.js').DocumentType} [type] @returns {SearchQuery} */
   function defaultQuery(type = state.query?.document_type || 'edital') {
@@ -754,6 +751,7 @@ export function createApplicationUI(
       $('window-warning').hidden = true;
       tooltips.hideWindowTooltip();
       state.schema.columns = state.schema.columns_by_document[type];
+      renderPlaceholder(query, false);
       state.table.clear();
       state.table.setColumns(tableColumnDefinitions());
       renderColumnChoices();
@@ -771,11 +769,7 @@ export function createApplicationUI(
   async function restoreQueryUrl() {
     try {
       const { query, selection } = readLocationState();
-      const needsResults =
-        !!urlError ||
-        !queryRequested ||
-        writeQueryUrl('https://query.invalid/', query, state.schema) !==
-          writeQueryUrl('https://query.invalid/', state.query, state.schema);
+      const needsResults = !!urlError || !queryRequested || resultCacheKey(query) !== resultCacheKey(state.query);
       if (needsResults) applyQuery(query, { preserveDetails: true });
       let finishResults;
       const resultsReady = new Promise(resolve => {
@@ -783,7 +777,7 @@ export function createApplicationUI(
       });
       const detailRestore = details.restore(selection, resultsReady);
       const results = needsResults ? loadPage(query.page, 'replace') : Promise.resolve();
-      results.then(finishResults, finishResults);
+      results.then(finishResults);
       if (!needsResults) syncDetailUrl('replace');
       await Promise.all([results, detailRestore]);
     } catch (error) {
@@ -1039,7 +1033,7 @@ export function createApplicationUI(
     $('refresh-button').addEventListener('click', refreshResults);
     $('retry-button').addEventListener('click', () => {
       const page = Number($('retry-button').dataset.page);
-      return loadPage(page || state.query.page, page ? 'replace' : 'push', { force: true });
+      return loadPage(page || state.query.page, page ? 'replace' : 'push', false);
     });
     $('cancel-button').addEventListener('click', () => {
       state.abort?.abort();

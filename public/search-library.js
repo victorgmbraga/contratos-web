@@ -207,7 +207,7 @@ export function initializeSearchLibrary({
             continue;
           }
           const item = document.createElement('li');
-          item.append(choice(preset.name, describe(query), () => readSearch(presetSearch(preset), schema, size)));
+          item.append(choice(preset.name, describe(query), () => query));
           presets.append(item);
         }
       } catch {

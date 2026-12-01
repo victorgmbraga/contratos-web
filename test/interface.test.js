@@ -269,6 +269,9 @@ async function interfaceFixture(options = {}) {
     setStatus(status) {
       this.status = status;
     },
+    setSortOrder(order) {
+      this.order = order;
+    },
     renderPage({ rows, page, lastPage }) {
       this.rows = rows;
       this.page = page;
@@ -441,6 +444,8 @@ async function interfaceFixture(options = {}) {
     request,
     pageChange,
     footer,
+    placeholder: () => uiCore.state.table.options.placeholder,
+    sortOrder: () => uiCore.state.table.order,
     startTable,
     renderedPage,
     rows: () => uiCore.state.table.rows,
@@ -1361,6 +1366,35 @@ test('STARTUP-UI-02: falha da pesquisa inicial usa o aviso de consulta e permite
   assert.equal(ui.requests.length, 2);
   assert.equal(ui.nodes.get('result-title').textContent, '64 editais');
   assert.equal(ui.nodes.get('notice').hidden, true);
+});
+
+test('A conclusão da consulta mantém o aviso offline', async () => {
+  for (const error of [null, { code: 'PNCP_TRANSPORT_ERROR', message: 'Conexão interrompida.' }]) {
+    const ui = await interfaceFixture({
+      navigator: { onLine: false },
+      queryHandler: (input, options, core) => (error ? { error } : core.execute(input, options.signal))
+    });
+    const warning = ui.nodes.get('connectivity-notice');
+    assert.equal(warning.hidden, false);
+    assert.equal(warning.dataset.kind, 'offline');
+  }
+});
+
+test('A troca de tipo remove a mensagem de lista vazia da consulta anterior mesmo quando a nova falha', async () => {
+  const ui = await interfaceFixture({
+    href: 'https://example.test/?ordenacao=data',
+    queryHandler: async (input, options, core) =>
+      input.document_type === 'contrato'
+        ? { error: { code: 'PNCP_UNAVAILABLE', message: 'PNCP indisponível.' } }
+        : { ...(await core.execute(input, options.signal)), data: [], total: 0 }
+  });
+  assert.match(ui.placeholder().children[0].textContent, /Nenhum registro encontrado/);
+  assert.equal(ui.sortOrder(), 'data');
+  await ui.browser.visit('?tipos_documento=contrato');
+  assert.match(ui.nodes.get('notice-message').textContent, /PNCP indisponível/);
+  assert.match(ui.placeholder().children[0].textContent, /Informe uma pesquisa/);
+  assert.equal(ui.placeholder().children.length, 1);
+  assert.equal(ui.sortOrder(), '-data');
 });
 
 test('SEARCH-FOCUS-01: o foco acompanha Pesquisar, Cancelar e a conclusão da consulta', async () => {
@@ -3418,9 +3452,10 @@ test('FILTERS-UI-25: municípios usam a relação do IBGE desde a primeira letra
   assert.equal(ui.suggestRequests.length, 0);
   // Um link compartilhado mostra o nome do município, sem consultar o PNCP.
   const restored = await interfaceFixture({ href: ui.browser.href() });
-  await settle();
   assert(
-    restored.nodes.get('native-chips').children.some(chip => chip.textContent === 'Município: Brasília/DF'),
+    await until(() =>
+      restored.nodes.get('native-chips').children.some(chip => chip.textContent === 'Município: Brasília/DF')
+    ),
     'chip com o nome do município'
   );
   // A escolha vira recente e aparece primeiro ao reabrir.
@@ -4298,6 +4333,44 @@ test('TABLE-STATE-02: após falha de novos critérios, repetir usa a busca falha
   const params = new URL(ui.browser.href()).searchParams;
   assert.equal(params.get('q'), 'busca A');
   assert.equal(params.get('pagina'), '2');
+});
+
+test('Atualizar invalida páginas em cache da mesma busca quando o total muda', async () => {
+  const docs = Array.from({ length: 201 }, (_, i) => document(i + 1));
+  let source = service(docs);
+  const ui = await interfaceFixture({ queryHandler: (input, { signal }) => source.service.execute(input, signal) });
+  await ui.pageChange(2);
+  await ui.pageChange(1);
+  assert.equal(ui.requests.length, 2);
+  assert.equal(ui.nodes.get('result-title').textContent, '201 editais');
+  source = service(docs.slice(0, 101));
+  await ui.nodes.get('refresh-button').fire('click');
+  assert.equal(ui.nodes.get('result-title').textContent, '101 editais');
+  await ui.pageChange(2);
+  assert.equal(ui.requests.length, 4);
+  assert.equal(ui.rows().length, 1);
+  assert.equal(ui.nodes.get('result-title').textContent, '101 editais');
+});
+
+test('Voltar e Avançar não restauram páginas após o PNCP confirmar que o intervalo diminuiu', async () => {
+  const docs = Array.from({ length: 201 }, (_, i) => document(i + 1));
+  let source = service(docs);
+  const ui = await interfaceFixture({ queryHandler: (input, { signal }) => source.service.execute(input, signal) });
+  await ui.pageChange(2);
+  source = service(docs.slice(0, 80));
+  await ui.nodes.get('refresh-button').fire('click');
+  const retry = ui.nodes.get('retry-button');
+  assert.equal(retry.textContent, 'Ir para a página 1');
+  await ui.browser.back();
+  assert.equal(ui.nodes.get('result-title').textContent, '80 editais');
+  await ui.browser.forward();
+  assert.deepEqual(
+    ui.requests.map(query => query.page),
+    [1, 2, 2, 1, 2]
+  );
+  assert.equal(retry.hidden, false);
+  assert.equal(retry.textContent, 'Ir para a página 1');
+  assert.equal(ui.renderedPage().page, 1);
 });
 
 test('CACHE-UI-02: página em cache preserva detalhes indexados de editais com ou sem identidade conflitante', async () => {

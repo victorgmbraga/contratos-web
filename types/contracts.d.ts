@@ -82,6 +82,7 @@ export interface FullExportProgress {
 }
 export interface ResultCacheEntry {
   at: number;
+  criteria: string;
   result: SearchResult;
 }
 export interface ColumnLayout {

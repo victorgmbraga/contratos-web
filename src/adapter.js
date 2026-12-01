@@ -123,7 +123,7 @@ export function identity(raw) {
   const id = scalarText(raw.id);
   return type && (control || id) ? `${type}:${control || id}` : null;
 }
-const unpadSequence = value => value.replace(/^0+(?=\d)/, '');
+export const unpadSequence = value => value.replace(/^0+(?=\d)/, '');
 export function controlDocument(control) {
   const match = scalarText(control)?.match(/^([A-Z0-9]{12}\d{2})-([12])-(\d+)\/(\d{4})(?:-(\d+))?$/);
   if (!match) return null;
