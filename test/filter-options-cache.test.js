@@ -454,6 +454,7 @@ test('OPTIONS-14: navegador sem compactação nativa mantém opções completas 
 test('OPTIONS-16: IndexedDB é aberto apenas quando o armazenamento local não atende', async () => {
   const storage = memoryStorage(),
     opened = [];
+  await fixture({ storage }).cache.get({ type: 'edital' });
   const cache = createFilterOptionsCache(
     {
       async call() {
@@ -463,6 +464,7 @@ test('OPTIONS-16: IndexedDB é aberto apenas quando o armazenamento local não a
     catalog,
     {
       getStorage: () => storage,
+      now: () => 1000,
       indexedDB: {
         open() {
           opened.push(true);
@@ -471,8 +473,30 @@ test('OPTIONS-16: IndexedDB é aberto apenas quando o armazenamento local não a
       }
     }
   );
-  assert.equal((await cache.get({ type: 'edital' })).filters.ufs[0].label, 'São Paulo');
+  assert.equal((await cache.get({ type: 'edital' })).filters.ufs[0].label, 'edital: ufs');
   assert.equal(opened.length, 0);
+});
+
+test('OPTIONS-18: aba com memória vencida reutiliza opções atualizadas por outra aba', async () => {
+  const storage = memoryStorage();
+  let time = 1000;
+  const first = fixture({
+    storage,
+    now: () => time,
+    handler: () => {
+      if (time > 1000) throw new Error('PNCP indisponível');
+      return { filters: { ufs: [{ id: 'SP', label: 'Antiga' }] } };
+    }
+  });
+  await first.cache.get({ type: 'edital' });
+  time += FILTER_OPTIONS_TTL;
+  const second = fixture({ storage, now: () => time });
+  const fresh = await second.cache.get({ type: 'edital' });
+  assert.deepEqual(await first.cache.get({ type: 'edital' }), fresh);
+  assert.equal(first.calls.length, 1);
+  const third = fixture({ storage, now: () => time });
+  assert.deepEqual(await third.cache.get({ type: 'edital' }), fresh);
+  assert.equal(third.calls.length, 0);
 });
 
 test('OPTIONS-15: listas que omitiram anos são atualizadas uma vez, inclusive comprimidas, sem descartar outros caches', async () => {

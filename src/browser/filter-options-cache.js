@@ -3,7 +3,6 @@ import { openOptionsDatabase } from './options-db.js';
 
 export const FILTER_OPTIONS_TTL = 4 * 60 * 60 * 1000;
 export const FILTER_OPTIONS_PREFIX = 'contratos-web:filter-options:v1:';
-const DB_MARKER = 'contratos-web:filter-options:db:v1';
 const COMPRESSION_THRESHOLD = 64 * 1024;
 
 async function encodeEntry(entry) {
@@ -80,24 +79,12 @@ function normalizeResult(result) {
 function waitFor(promise, signal) {
   if (!signal) return promise;
   if (signal.aborted) return Promise.reject(signal.reason);
+  let abort;
   return new Promise((resolve, reject) => {
-    const abort = () => {
-      cleanup();
-      reject(signal.reason);
-    };
-    const cleanup = () => signal.removeEventListener('abort', abort);
+    abort = () => reject(signal.reason);
     signal.addEventListener('abort', abort, { once: true });
-    promise.then(
-      value => {
-        cleanup();
-        resolve(value);
-      },
-      error => {
-        cleanup();
-        reject(error);
-      }
-    );
-  });
+    promise.then(resolve, reject);
+  }).finally(() => signal.removeEventListener('abort', abort));
 }
 
 export function createFilterOptionsCache(
@@ -111,29 +98,14 @@ export function createFilterOptionsCache(
   } catch {
     /* Storage may be blocked by the browser. */
   }
-  let database = null,
-    databasePromise = null,
-    closed = false;
+  let databasePromise;
   function databaseReady() {
-    if (closed) return Promise.resolve(null);
     if (!databasePromise) {
       const opening = openOptionsDatabase(indexedDB, {
         onClose: () => {
-          if (databasePromise === opening) {
-            database = null;
-            databasePromise = null;
-          }
+          if (databasePromise === opening) databasePromise = undefined;
         }
-      })
-        .then(db => {
-          if (closed) {
-            db?.close();
-            return null;
-          }
-          if (databasePromise === opening) database = db;
-          return db;
-        })
-        .catch(() => null);
+      }).catch(() => null);
       databasePromise = opening;
     }
     return databasePromise;
@@ -187,15 +159,6 @@ export function createFilterOptionsCache(
     };
   }
 
-  function discard(key) {
-    memory.delete(key);
-    try {
-      storage?.removeItem?.(key);
-    } catch {
-      /* An in-memory cache still works. */
-    }
-    database?.delete(key).catch(() => {});
-  }
   function pruneExpiredStorage() {
     if (!storage || typeof storage.length !== 'number' || typeof storage.key !== 'function') return;
     const keys = [];
@@ -236,54 +199,41 @@ export function createFilterOptionsCache(
             try {
               storage.removeItem?.(key);
             } catch {}
-            try {
-              storage.setItem(DB_MARKER, '1');
-            } catch {
-              /* The marker is best effort. */
-            }
           }
         }
       }
     }
     controller.signal.throwIfAborted();
     try {
-      const db = database || (await databaseReady());
-      if (db && !closed) await db.set(key, entry);
+      const db = await databaseReady();
+      if (!controller.signal.aborted) await db?.set(key, entry);
     } catch {
       /* The in-memory cache still works. */
     }
   }
   async function read(key) {
     let entry = memory.get(key),
-      fromLocalStorage = false,
-      checkDatabase = !storage;
+      text;
+    if (entry?.expires_at <= now()) entry = null;
     if (!entry && storage) {
-      let text;
       try {
         text = storage.getItem(key);
-        if (!text) checkDatabase = storage.getItem(DB_MARKER) === '1';
+        if (text) entry = JSON.parse(text);
       } catch {
-        storage = null;
-        checkDatabase = true;
-      }
-      if (text) {
-        try {
-          entry = JSON.parse(text);
-          fromLocalStorage = true;
-        } catch {
+        if (text) {
           try {
-            storage?.removeItem?.(key);
+            storage.removeItem?.(key);
           } catch {}
-        }
+          text = null;
+        } else storage = null;
       }
     }
-    if (!entry && checkDatabase) {
+    if (!entry) {
       try {
-        const db = database || (await databaseReady());
-        if (db) entry = await db.get(key);
-      } catch {
-        entry = null;
-      }
+        const db = await databaseReady();
+        controller.signal.throwIfAborted();
+        entry = await db?.get(key);
+      } catch {}
     }
     if (!entry) return null;
     try {
@@ -306,14 +256,17 @@ export function createFilterOptionsCache(
       );
       const normalized = { version: 1, fetched_at: entry.fetched_at, expires_at: entry.expires_at, value };
       // Upgrade large legacy localStorage entries without querying PNCP or extending their TTL.
-      if (fromLocalStorage && entry.encoding === undefined && JSON.stringify(value).length >= COMPRESSION_THRESHOLD)
+      if (text && entry.encoding === undefined && JSON.stringify(value).length >= COMPRESSION_THRESHOLD)
         await persist(key, normalized);
       assert(now() < entry.expires_at, 'EXPIRED_OPTIONS', 'Opções expiradas.');
       memory.set(key, normalized);
       return value;
     } catch {
       controller.signal.throwIfAborted();
-      discard(key);
+      if (memory.get(key) === entry) memory.delete(key);
+      try {
+        if (text && storage?.getItem(key) === text) storage.removeItem?.(key);
+      } catch {}
       return null;
     }
   }
@@ -405,10 +358,9 @@ export function createFilterOptionsCache(
     return results;
   }
   function close() {
-    closed = true;
     controller.abort(new DOMException('Carregamento de opções encerrado.', 'AbortError'));
     for (const job of queue.splice(0)) job.reject(controller.signal.reason);
-    database?.close();
+    void databasePromise?.then(db => db?.close());
   }
   return { get, preload, close };
 }

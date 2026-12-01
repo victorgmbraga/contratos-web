@@ -15,6 +15,7 @@ export function createFiltersPanel({
   el,
   documentName,
   openDialog,
+  updateFilterChips,
   refreshSelects,
   getCache,
   municipalities
@@ -28,11 +29,13 @@ export function createFiltersPanel({
   const recents = createRecentFilterOptions(() => window.localStorage);
   let municipalityCatalogFailed = false;
   function optionLabel(name, id, type = state.query.document_type) {
-    const cap = state.schema.capabilities.find(cap => cap.name === name);
+    const cap = state.schema.capabilities.find(cap => cap.name === name),
+      current = state.domains?.[cap?.domain]?.find(option => option.id === id)?.label;
     return (
       (MUNICIPALITY_FIELDS.includes(name) ? municipalities?.get(id)?.label : undefined) ??
+      (cap?.domain_kind === 'suggest' ? undefined : current) ??
       selectedLabels.get(labelKey(type, name, id)) ??
-      state.domains?.filters[cap?.domain]?.find(option => option.id === id)?.label ??
+      current ??
       id
     );
   }
@@ -535,7 +538,14 @@ export function createFiltersPanel({
       domains.filters[cap.domain] === undefined && cap.domain_kind === 'suggest' ? [] : domains.filters[cap.domain];
     if (!Array.isArray(options) || (!options.length && cap.domain_kind !== 'suggest'))
       throw new Error('O PNCP não forneceu opções para este domínio.');
-    mergeDomains(domains);
+    const applied = state.query.pncp_filters;
+    if (
+      cap.name !== 'amparos_legais' ||
+      String(applied.normativos_base) === String(state.draft.pncp_filters.normativos_base)
+    ) {
+      if (domains.filters[cap.domain]) mergeDomains({ [cap.domain]: options });
+      if (applied[cap.name] != null) updateFilterChips();
+    }
     editor.options =
       cap.name === 'anos'
         ? [...options].sort((a, b) => {
@@ -641,7 +651,7 @@ export function createFiltersPanel({
       positionFilterDropdown();
       return;
     }
-    if (openFilterEditor !== editor) closeFilterDropdown();
+    closeFilterDropdown();
     editor.input.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const body = $('filters-dialog').querySelector('.filters-body');
     if (body?.getBoundingClientRect && editor.input.getBoundingClientRect) {
@@ -653,7 +663,7 @@ export function createFiltersPanel({
     editor.suggestions.hidden = false;
     editor.input.setAttribute('aria-expanded', 'true');
     if (
-      editor.municipal ||
+      (editor.municipal && !municipalityCatalogFailed) ||
       editor.cap.domain_kind !== 'suggest' ||
       editor.input.value.trim().length < 3 ||
       editor.visibleOptions
@@ -964,7 +974,10 @@ export function createFiltersPanel({
     state.draft.q = $('search').value;
     state.draft.status = $('status').value;
     try {
-      return validateQuery({ ...state.draft, page: 1 }, { PNCP_VALIDATED_FILTERS: '' });
+      const query = validateQuery({ ...state.draft, page: 1 }, { PNCP_VALIDATED_FILTERS: '' });
+      const options = filterFields.get('amparos_legais')?.options;
+      if (options) mergeDomains({ amparos_legais: options });
+      return query;
     } catch (error) {
       const field = error.details?.field;
       const start = filterFields.get(field);
@@ -978,8 +991,7 @@ export function createFiltersPanel({
     }
   }
   function mergeDomains(domains) {
-    if (!domains?.filters) return;
-    state.domains = { ...domains, filters: { ...state.domains?.filters, ...domains.filters } };
+    state.domains = { ...state.domains, ...domains };
   }
   // Descarta rascunho, domínios e consultas pendentes deste painel (troca de consulta ou de tipo).
   function resetFilters() {

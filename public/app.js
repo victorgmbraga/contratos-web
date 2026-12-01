@@ -134,6 +134,7 @@ export function createApplicationUI(
     el,
     documentName,
     openDialog,
+    updateFilterChips,
     refreshSelects: node => selectMenus?.refresh(node),
     getCache: () => filterOptionsCache,
     municipalities: municipalityCatalog
@@ -433,30 +434,24 @@ export function createApplicationUI(
       $('native-chips').append(el('span', `${filterLabel(key)}: ${label}`, 'filter-chip'));
     }
   }
-  async function hydrateDomains(type) {
+  async function hydrateDomains() {
     hydrateAbort?.abort();
-    if (
-      !filterOptionsCache ||
-      !state.schema ||
-      !state.query ||
-      state.query.document_type !== type ||
-      !Object.keys(state.query.pncp_filters).length
-    )
-      return;
+    if (!filterOptionsCache || !Object.keys(state.query.pncp_filters).length) return;
     const controller = new AbortController();
     hydrateAbort = controller;
     const { signal } = controller;
-    const normatives = state.query.pncp_filters.normativos_base;
+    const { document_type: type, pncp_filters: applied } = state.query;
+    const normatives = applied.normativos_base;
     const caps = state.schema.capabilities.filter(cap => cap.domain && !cap.reserved && cap.documents.includes(type));
     const activeDomains = new Set(
-      Object.keys(state.query.pncp_filters)
+      Object.keys(applied)
         .map(name => caps.find(cap => cap.name === name)?.domain)
         .filter(Boolean)
     );
-    const fields = new Map(caps.filter(cap => activeDomains.has(cap.domain)).map(cap => [cap.name, cap]));
+    const fields = caps.filter(cap => activeDomains.has(cap.domain));
     const requests = [
       { type },
-      ...[...fields.values()].map(cap => ({
+      ...fields.map(cap => ({
         type,
         field: cap.name,
         ...(cap.name === 'amparos_legais' && Array.isArray(normatives) && normatives.length ? { normatives } : {})
@@ -467,7 +462,9 @@ export function createApplicationUI(
       try {
         const domains = await filterOptionsCache.get(request, { signal });
         if (signal.aborted || state.query?.document_type !== type) return;
-        filters.mergeDomains(domains);
+        if (String(request.normatives) !== String(state.query.pncp_filters.normativos_base))
+          delete domains.filters.amparos_legais;
+        filters.mergeDomains(domains.filters);
       } catch {
         /* As opções continuam indisponíveis; os filtros seguem funcionando. */
       }
@@ -756,7 +753,7 @@ export function createApplicationUI(
     }
     filters.renderStatuses();
     updateCriteria();
-    void hydrateDomains(type);
+    void hydrateDomains();
   }
   function changeDocumentType() {
     const type = $('document-type').value;
@@ -1064,6 +1061,7 @@ export function createApplicationUI(
       state.query = draft;
       $('filters-dialog').close();
       updateCriteria();
+      void hydrateDomains();
       return execute();
     });
     $('filters-dialog').addEventListener('close', () => {
@@ -1128,7 +1126,7 @@ export function createApplicationUI(
       true
     );
     updateCriteria();
-    void hydrateDomains(state.query.document_type);
+    void hydrateDomains();
     setMobileView('cards');
     status('idle');
     state.started = Promise.resolve(state.table.ready).then(() => {

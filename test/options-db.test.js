@@ -158,6 +158,69 @@ test('OPTIONS-DB-05: falha de persistência libera a fila do cache e preserva o 
   }
 });
 
+test('OPTIONS-DB-08: encontra opções no IndexedDB quando nenhuma chave cabe no localStorage', async () => {
+  const { indexedDB } = fixture();
+  const storage = {
+    getItem: () => null,
+    removeItem() {},
+    setItem() {
+      throw new DOMException('Sem espaço', 'QuotaExceededError');
+    }
+  };
+  const settings = { getStorage: () => storage, indexedDB },
+    catalog = schema(config()),
+    request = { type: 'edital' },
+    value = { filters: { ufs: [{ id: 'SP', label: 'São Paulo' }] }, warnings: [], partial_domains: [] };
+  const writer = createFilterOptionsCache({ call: async () => value }, catalog, settings);
+  assert.deepEqual(await writer.get(request), value);
+  writer.close();
+  const reader = createFilterOptionsCache(
+    {
+      call: async () => {
+        throw new Error('PNCP indisponível');
+      }
+    },
+    catalog,
+    settings
+  );
+  try {
+    assert.deepEqual(await reader.get(request), value);
+  } finally {
+    reader.close();
+  }
+});
+
+test('OPTIONS-DB-09: encerrar durante a abertura do banco fecha a conexão sem iniciar leitura', async () => {
+  let reads = 0,
+    closed = 0;
+  const request = {
+    result: {
+      objectStoreNames: { contains: () => true },
+      close() {
+        closed++;
+      },
+      transaction() {
+        reads++;
+        throw new Error('Leitura depois do encerramento');
+      }
+    }
+  };
+  const cache = createFilterOptionsCache(
+    { call: async () => assert.fail('Consulta após encerrar') },
+    schema(config()),
+    {
+      getStorage: () => null,
+      indexedDB: { open: () => request }
+    }
+  );
+  const pending = cache.get({ type: 'edital' });
+  cache.close();
+  request.onsuccess();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(reads, 0);
+  assert.equal(closed, 1);
+});
+
 test('OPTIONS-DB-06: timeout, objectStore ausente e reabertura após onversionchange', async () => {
   const late = {
     result: {

@@ -15,6 +15,7 @@ import { projectDocument } from '../src/document-details.js';
 import pncpOptions from './fixtures/pncp-options.json' with { type: 'json' };
 import { createMunicipalityCatalog } from '../public/municipality-catalog.js';
 import { RECENT_FILTER_OPTIONS_KEY } from '../src/browser/recent-filter-options.js';
+import { FILTER_LABELS_KEY } from '../src/browser/filter-label-cache.js';
 
 const municipalityFile = new URL('../public/municipios-ibge.json', import.meta.url);
 const localMunicipalities = () =>
@@ -2680,6 +2681,25 @@ test('FILTERS-UI-07: mudar normativo atualiza opções e remove amparos incompat
   assert.equal(ui.nodes.get('result-title').textContent, '32 editais');
 });
 
+test('FILTER-LABEL-FRESHNESS: cancelar o modal preserva o nome do amparo aplicado', async () => {
+  const ui = await interfaceFixture({ href: 'https://example.test/?amparos_legais=98&normativos_base=5' });
+  const chip = () => ui.nodes.get('native-chips').children.find(node => node.textContent.startsWith('Amparo legal:'));
+  assert(await until(() => chip() && chip().textContent !== 'Amparo legal: 98'));
+  const appliedLabel = chip().textContent;
+  await ui.nodes.get('filters-button').fire('click');
+  await ui.editFilter('normativos_base', ['1']);
+  assert.equal(ui.draft().pncp_filters.amparos_legais, undefined);
+  ui.nodes.get('filters-dialog').close();
+  assert.equal(chip().textContent, appliedLabel);
+  assert.deepEqual(ui.state().pncp_filters.normativos_base, ['5']);
+  assert.equal(ui.requests.length, 1);
+  await ui.nodes.get('filters-button').fire('click');
+  await ui.editFilter('normativos_base', ['1']);
+  await ui.editFilter('amparos_legais', ['1']);
+  await ui.nodes.get('apply-filters').fire('click');
+  assert.equal(chip().textContent, 'Amparo legal: Amparo sintético 1');
+});
+
 test('FILTERS-UI-08: falha de reconciliação bloqueia aplicar e permite tentar novamente', async () => {
   let attempts = 0;
   const ui = await interfaceFixture({
@@ -3321,6 +3341,7 @@ test(
       if (parsed.pathname.endsWith('/suggest')) {
         suggestUrls.push(parsed);
         suggested();
+        if (suggestUrls.length === 1) return Response.json({}, { status: 503 });
         return Response.json({ items: [{ id: 5300108, nome: 'Brasília - DF' }] });
       }
       const response = await demoFetch(url, init);
@@ -3348,7 +3369,15 @@ test(
     input.value = 'Brasília';
     await input.fire('input');
     await called;
-    await settle();
+    assert(await until(() => !ui.nodes.get('filter-error-municipios_fornecedor').hidden));
+    await input.fire('keydown', { key: 'Escape' });
+    await input.fire('click');
+    assert(
+      await until(() =>
+        ui.nodes.get('filter-suggestions-municipios_fornecedor').children.some(node => node.dataset.value === '5300108')
+      )
+    );
+    assert.equal(suggestUrls.length, 2);
     const url = suggestUrls[0];
     assert.equal(url.origin, 'https://pncp.gov.br');
     assert.equal(url.pathname, '/api/search/suggest');
@@ -3377,6 +3406,176 @@ test(
     assert.deepEqual(restored.draft().pncp_filters.municipios_fornecedor, ['5300108']);
   }
 );
+
+test('FILTER-LABEL-FRESHNESS: atualiza a etiqueta da busca quando o modal recarrega o domínio completo', async () => {
+  const storage = memoryStorage();
+  storage.setItem(FILTER_LABELS_KEY, JSON.stringify([[JSON.stringify(['edital', 'modalidades', '8']), 'Antiga']]));
+  let now = 1000,
+    label = 'Antiga';
+  const ui = await interfaceFixture({
+    storage,
+    href: 'https://example.test/?modalidades=8',
+    cacheSettings: { now: () => now },
+    domainHandler: async (payload, options, core) => {
+      const domains = await core.domains(payload.type, payload.normatives, options.signal, null, payload.field);
+      return {
+        ...domains,
+        filters: {
+          ...domains.filters,
+          ...(domains.filters.modalidades ? { modalidades: [{ id: '8', label }] } : {})
+        }
+      };
+    }
+  });
+  const chip = () => ui.nodes.get('native-chips').children[0]?.textContent;
+  assert.match(chip(), /Antiga/);
+  label = 'Atualizada';
+  now += FILTER_OPTIONS_TTL;
+  await ui.nodes.get('filters-button').fire('click');
+  assert.match(chip(), /Atualizada/);
+  assert.equal((await ui.options('modalidades'))[0].getAttribute('aria-label'), 'Atualizada');
+});
+
+test('FILTER-LABEL-FRESHNESS: mantém o nome da fonte quando o domínio parcial é omitido', async () => {
+  let now = 1000,
+    omit = false;
+  const ui = await interfaceFixture({
+    href: 'https://example.test/?fontes=3',
+    cacheSettings: { now: () => now },
+    domainHandler: async (payload, options, core) => {
+      const domains = await core.domains(payload.type, payload.normatives, options.signal, null, payload.field);
+      const filters = { ...domains.filters };
+      if (omit) delete filters.fontes;
+      else if (!payload.field || payload.field === 'fontes') filters.fontes = [{ id: '3', label: 'Compras.gov.br' }];
+      return { ...domains, filters };
+    }
+  });
+  const chip = () => ui.nodes.get('native-chips').children[0]?.textContent;
+  assert(await until(() => chip()?.includes('Compras.gov.br')));
+  omit = true;
+  now += FILTER_OPTIONS_TTL;
+  await ui.nodes.get('filters-button').fire('click');
+  assert.match(chip(), /Compras.gov.br/);
+  ui.nodes.get('filters-dialog').close();
+  assert.match(chip(), /Compras.gov.br/);
+});
+
+test('FILTER-LABEL-FRESHNESS: resposta atrasada de normativos anteriores não altera a etiqueta aplicada', async () => {
+  const storage = memoryStorage();
+  let release;
+  const delayed = new Promise(resolve => {
+    release = resolve;
+  });
+  const domainHandler = async (payload, options, core) => {
+    if (payload.normatives?.length) {
+      const old = payload.normatives.length > 1;
+      if (old) await delayed;
+      return { filters: { amparos_legais: [{ id: '19', label: old ? 'Antiga' : 'Nova' }] } };
+    }
+    return core.domains(payload.type, payload.normatives, options.signal, null, payload.field);
+  };
+  const options = { storage, domainHandler, cacheSettings: { now: () => 1000 } };
+  const warmed = await interfaceFixture({
+    ...options,
+    href: 'https://example.test/?amparos_legais=19&normativos_base=1'
+  });
+  assert(
+    await until(() => warmed.nodes.get('native-chips').children.some(node => node.textContent === 'Amparo legal: Nova'))
+  );
+  const ui = await interfaceFixture({
+    ...options,
+    href: 'https://example.test/?amparos_legais=19&normativos_base=1|5'
+  });
+  const chip = () =>
+    ui.nodes.get('native-chips').children.find(node => node.textContent.startsWith('Amparo legal:'))?.textContent;
+  const opening = ui.nodes.get('filters-button').fire('click');
+  try {
+    assert(await until(() => ui.domainRequests.some(payload => payload.normatives?.length > 1)));
+    assert(await until(() => !ui.field('normativos_base').disabled));
+    await ui.editFilter('normativos_base', ['1']);
+    await ui.nodes.get('apply-filters').fire('click');
+    assert.equal(chip(), 'Amparo legal: Nova');
+  } finally {
+    release();
+    await opening;
+  }
+  await settle();
+  assert.equal(chip(), 'Amparo legal: Nova');
+});
+
+test('FILTER-LABEL-FRESHNESS: aplicar antes de as opções chegarem conserva a resolução do rótulo', async () => {
+  let release;
+  const delayed = new Promise(resolve => {
+    release = resolve;
+  });
+  const ui = await interfaceFixture({
+    href: 'https://example.test/?modalidades=8',
+    waitOptions: false,
+    domainHandler: async () => {
+      await delayed;
+      return { filters: { modalidades: [{ id: '8', label: 'Dispensa' }] } };
+    }
+  });
+  const opening = ui.nodes.get('filters-button').fire('click');
+  const chip = () => ui.nodes.get('native-chips').children[0]?.textContent;
+  try {
+    assert(await until(() => ui.field('modalidades')?.disabled));
+    await ui.nodes.get('apply-filters').fire('click');
+    assert.equal(chip(), 'Modalidade: 8');
+  } finally {
+    release();
+    await opening;
+  }
+  assert(await until(() => chip() === 'Modalidade: Dispensa'));
+});
+
+test('FILTER-LABEL-FRESHNESS: outro filtro não substitui o amparo específico do normativo', async () => {
+  const ui = await interfaceFixture({
+    href: 'https://example.test/?normativos_base=1&amparos_legais=19&modos_disputa=1',
+    domainHandler: async (payload, options, core) => {
+      const domains = await core.domains(payload.type, payload.normatives, options.signal, null, payload.field);
+      domains.filters.amparos_legais = [{ id: '19', label: payload.normatives?.length ? 'Específica' : 'Geral' }];
+      return domains;
+    }
+  });
+  const chip = () =>
+    ui.nodes.get('native-chips').children.find(node => node.textContent.startsWith('Amparo legal:'))?.textContent;
+  assert(await until(() => chip() !== 'Amparo legal: 19'));
+  assert.equal(chip(), 'Amparo legal: Específica');
+});
+
+test('FILTER-LABEL-FRESHNESS: aplicar durante a atualização de um domínio vencido atualiza a etiqueta', async () => {
+  let now = 1000,
+    release;
+  const delayed = new Promise(resolve => {
+    release = resolve;
+  });
+  const ui = await interfaceFixture({
+    href: 'https://example.test/?modalidades=8',
+    cacheSettings: { now: () => now },
+    domainHandler: async (payload, options, core) => {
+      const expired = now > 1000;
+      if (expired) await delayed;
+      const domains = await core.domains(payload.type, payload.normatives, options.signal, null, payload.field);
+      if (domains.filters.modalidades)
+        domains.filters.modalidades = [{ id: '8', label: expired ? 'Atualizada' : 'Antiga' }];
+      return domains;
+    }
+  });
+  const chip = () => ui.nodes.get('native-chips').children[0]?.textContent;
+  assert(await until(() => chip() === 'Modalidade: Antiga'));
+  now += FILTER_OPTIONS_TTL;
+  const opening = ui.nodes.get('filters-button').fire('click');
+  try {
+    assert(await until(() => ui.field('modalidades')?.disabled));
+    await ui.nodes.get('apply-filters').fire('click');
+    assert.equal(chip(), 'Modalidade: Antiga');
+  } finally {
+    release();
+    await opening;
+  }
+  assert(await until(() => chip() === 'Modalidade: Atualizada'));
+});
 
 test(
   'FILTERS-UI-24: sistema de origem ausente ou vazio aceita sugestões e múltiplos IDs com cache e URL',
