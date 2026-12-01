@@ -7,20 +7,21 @@ import { browserSettings, createBrowserClient } from './client.js';
 import { PROTOCOL_VERSION } from './protocol.js';
 
 export { PROTOCOL_VERSION } from './protocol.js';
-const methods = [
-  'schema',
-  'execute',
-  'domains',
-  'suggest',
-  'details',
-  'itemResults',
-  'related',
-  'documentDetails',
-  'documentRelated',
-  'contractChild',
-  'export',
-  'fullExport'
-];
+const allowed = {
+  __proto__: null,
+  schema: [],
+  execute: ['query'],
+  domains: ['type', 'normatives', 'field', 'priority'],
+  suggest: ['type', 'field', 'q', 'size'],
+  details: ['document', 'page', 'size'],
+  itemResults: ['document', 'item'],
+  related: ['document', 'resource', 'page', 'size'],
+  documentDetails: ['document'],
+  documentRelated: ['document', 'resource', 'page', 'size', 'pagination_mode'],
+  contractChild: ['document', 'resource', 'sequence'],
+  export: ['query', 'scope'],
+  fullExport: ['query']
+};
 const binaryMethods = ['export', 'fullExport'];
 /** Buffers próprios de cada parte, sem duplicatas, para transferir ao Blob da interface sem cópia. */
 function ownBuffers(chunks) {
@@ -113,7 +114,7 @@ export function createRuntime(input, options = {}) {
   return {
     async run(id, method, payload = {}, onProgress = () => {}) {
       if (closed) throw new DOMException('Aplicação encerrada.', 'AbortError');
-      assert(methods.includes(method), 'NOT_FOUND', 'Operação não disponível.');
+      assert(typeof method === 'string' && allowed[method], 'NOT_FOUND', 'Operação não disponível.');
       assert(
         typeof id === 'string' && id.length > 0 && id.length <= 128 && !controllers.has(id),
         'INVALID_OPERATION',
@@ -129,20 +130,6 @@ export function createRuntime(input, options = {}) {
         throw error;
       }
       try {
-        const allowed = {
-          schema: [],
-          execute: ['query'],
-          domains: ['type', 'normatives', 'field', 'priority'],
-          suggest: ['type', 'field', 'q', 'size'],
-          details: ['document', 'page', 'size'],
-          itemResults: ['document', 'item'],
-          related: ['document', 'resource', 'page', 'size'],
-          documentDetails: ['document'],
-          documentRelated: ['document', 'resource', 'page', 'size', 'pagination_mode'],
-          contractChild: ['document', 'resource', 'sequence'],
-          export: ['query', 'scope'],
-          fullExport: ['query']
-        };
         checkKeys(payload, allowed[method], 'operação');
         let result;
         switch (method) {

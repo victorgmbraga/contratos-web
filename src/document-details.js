@@ -618,12 +618,9 @@ export function recordFields(kind, record) {
     const document = type === 'purchase' ? controlDocument(value) : null;
     const canLinkToOrigin =
       document &&
-      (kind !== 'ata' ||
-        (document.type === 'edital' &&
-          (ata?.type !== 'ata' ||
-            (document.cnpj === ata.cnpj &&
-              document.ano === ata.ano &&
-              document.sequencial === ata.sequencial_compra))));
+      document.type === (path === 'numeroControlePncpAta' ? 'ata' : 'edital') &&
+      (ata?.type !== 'ata' ||
+        (document.cnpj === ata.cnpj && document.ano === ata.ano && document.sequencial === ata.sequencial_compra));
     return [
       {
         field: path,

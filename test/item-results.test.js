@@ -80,6 +80,26 @@ test('itemResults aceita numeroItem equivalente ou ausente e rejeita registros d
   }
 });
 
+test('Sequenciais de resultados são únicos sem perder zeros ou precisão na representação original', async () => {
+  const rows = [{ sequencialResultado: 1 }, { sequencialResultado: '0002' }, {}, { sequencialResultado: null }];
+  const matching = service([], { handler: () => json(rows) });
+  assert.deepEqual(
+    (await matching.service.itemResults(purchase, 3)).data.map(row => row.sequencial),
+    ['1', '0002', null, null]
+  );
+  for (const body of [
+    '[{"sequencialResultado":1},{"sequencialResultado":"0001"}]',
+    '[{"sequencialResultado":9007199254740993},{"sequencialResultado":"009007199254740993"}]'
+  ]) {
+    const s = service([], { handler: () => raw(body) });
+    await assert.rejects(s.service.itemResults(purchase, 3), {
+      code: 'INVALID_UPSTREAM',
+      status: 502,
+      details: { field: 'sequencialResultado' }
+    });
+  }
+});
+
 test('RESULTS-03: identidade e número do item são validados antes da rede', async () => {
   const s = service([], { handler: () => json([]) });
   for (const [document, item] of [

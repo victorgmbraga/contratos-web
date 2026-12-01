@@ -30,7 +30,8 @@ const run = (service, extra, signal = new AbortController().signal, options = {}
 test('exportação recusa identificadores conflitantes mesmo sem sequencial indexado', async () => {
   for (const fields of [
     { numero_sequencial: '2' },
-    { numero_sequencial: null, item_url: '/compras/00000000000000/2026/2' }
+    { numero_sequencial: null, item_url: '/compras/00000000000000/2026/2' },
+    { numero_sequencial: null, numero_controle_pncp: null, item_url: '/compras/00509968000148/2026/1' }
   ]) {
     const { service, requests } = demoService({
       fail: url =>
@@ -807,4 +808,62 @@ test('FULL-20: filhos duplicados com total estável invalidam a listagem antes d
   assert.deepEqual(healthy.erros, []);
   assert.equal(json.resumo.erros, 3);
   assert.equal(result.metadata.errors, 3);
+});
+
+test('A exportação invalida listas vinculadas com a mesma ata ou contrato em páginas distintas', async () => {
+  const { service } = demoService({
+    fail: url => {
+      if (url.pathname === '/api/search') return Response.json({ items: demoDocuments.slice(0, 1), total: 1 });
+      const ata = url.pathname.endsWith('/compras/2026/1/atas');
+      if (!ata && !url.pathname.endsWith('/contratos/contratacao/2026/1')) return null;
+      const page = +url.searchParams.get('pagina');
+      const record = n =>
+        ata
+          ? { numeroControlePNCP: `00000000000000-1-1/2026-${n}`, sequencialAta: n }
+          : {
+              numeroControlePNCP: `00000000000000-2-${n}/2026`,
+              sequencialContrato: n,
+              anoContrato: 2026,
+              orgaoEntidade: { cnpj: '00000000000000' }
+            };
+      const data =
+        page === 1
+          ? Array.from({ length: 50 }, (_, i) => record(i + 1))
+          : [
+              ata
+                ? { numeroControlePNCP: '00000000000000-1-0001/2026-0001' }
+                : { numeroControlePNCP: '00000000000000-2-0001/2026' }
+            ];
+      return Response.json({ data, totalRegistros: 51, numeroPagina: page });
+    }
+  });
+  const [entry] = exportJson(await run(service)).documentos;
+  assert.equal(entry.listagens.atas, undefined);
+  assert.equal(entry.listagens.contratos, undefined);
+  assert.deepEqual(
+    entry.erros.map(({ secao, codigo }) => [secao, codigo]),
+    [
+      ['atas', 'SOURCE_CHANGED'],
+      ['contratos', 'SOURCE_CHANGED']
+    ]
+  );
+  assert(entry.listagens.historico.length > 0);
+});
+
+test('A exportação sinaliza resultados homologados repetidos sem apagar os dados do item', async () => {
+  const { service } = demoService({
+    fail: url => {
+      if (url.pathname === '/api/search') return Response.json({ items: demoDocuments.slice(0, 1), total: 1 });
+      if (url.pathname.endsWith('/itens/1/resultados'))
+        return Response.json([{ sequencialResultado: 1 }, { sequencialResultado: '0001' }]);
+      return null;
+    }
+  });
+  const [entry] = exportJson(await run(service)).documentos;
+  assert.equal(entry.itens[0].numeroItem, 1);
+  assert.equal(entry.itens[0].resultados, undefined);
+  assert.deepEqual(
+    entry.erros.map(({ secao, codigo }) => [secao, codigo]),
+    [['itens/1/resultados', 'INVALID_UPSTREAM']]
+  );
 });

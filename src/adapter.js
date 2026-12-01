@@ -134,15 +134,19 @@ export function controlDocument(control) {
   }
   return { type: kind === '2' ? 'contrato' : 'edital', cnpj, ano, sequencial };
 }
+const portalPath = type => (type === 'ata' ? 'atas' : type === 'contrato' ? 'contratos' : 'editais');
+const positive = value => /^0*[1-9]\d*$/.test(value || '');
+const year = value => /^\d{4}$/.test(value || '');
+const differsSequence = (value, expected) => positive(value) && BigInt(value).toString() !== expected;
 export function documentPortalLink({ type, cnpj, ano, sequencial, sequencial_compra = null }) {
-  return `https://pncp.gov.br/app/${type === 'ata' ? 'atas' : type === 'contrato' ? 'contratos' : 'editais'}/${cnpj}/${ano}/${type === 'ata' ? `${BigInt(sequencial_compra)}/` : ''}${BigInt(sequencial)}`;
+  return `https://pncp.gov.br/app/${portalPath(type)}/${cnpj}/${ano}/${type === 'ata' ? `${BigInt(sequencial_compra)}/` : ''}${BigInt(sequencial)}`;
 }
-export function validDocumentIdentity({ type, cnpj, ano, sequencial, sequencial_compra = null }) {
-  const positive = value => /^\d+$/.test(value || '') && BigInt(value) > 0n;
+export function validDocumentIdentity(document, type = document.type) {
+  const { cnpj, ano, sequencial, sequencial_compra } = document;
   return (
     ['edital', 'ata', 'contrato'].includes(type) &&
     isCnpj(cnpj) &&
-    /^\d{4}$/.test(ano || '') &&
+    year(ano) &&
     positive(sequencial) &&
     (type !== 'ata' || positive(sequencial_compra))
   );
@@ -150,28 +154,38 @@ export function validDocumentIdentity({ type, cnpj, ano, sequencial, sequencial_
 const conflictingIdentity = Symbol('conflicting document identity');
 
 function indexedDocumentIdentity(raw, url) {
-  const type = raw.document_type;
+  const type = raw.document_type,
+    ata = type === 'ata',
+    sequencial_compra = ata ? scalarText(raw.numero_sequencial_compra_ata) : null;
   const purchase = {
     cnpj: scalarText(raw.orgao_cnpj),
     ano: scalarText(raw.ano),
     sequencial: scalarText(raw.numero_sequencial)
   };
-  const document =
-    type === 'ata'
-      ? { type, ...purchase, sequencial_compra: scalarText(raw.numero_sequencial_compra_ata) }
-      : { type, ...purchase };
+  const document = ata ? { type, ...purchase, sequencial_compra } : { type, ...purchase };
   const control = controlDocument(raw.numero_controle_pncp);
   const route = url.match(
-    /^(https:\/\/pncp\.gov\.br\/app\/(?:editais|atas|contratos)\/[A-Z0-9]{12}\d{2}\/(\d{4}))((?:\/\d+){1,2})\/?(?=[?#]|$)/
+    /^(https:\/\/pncp\.gov\.br\/app\/(?:editais|atas|contratos)\/[A-Z0-9]{12}\d{2}\/\d{4})((?:\/\d+){1,2})\/?(?=[?#]|$)/
   );
   const controlUrl = control && documentPortalLink(control);
-  const routeUrl = route && route[1] + route[3].replace(/\/0+(?=\d)/g, '/');
+  const routeUrl = route && route[1] + route[2].replace(/\/0+(?=\d)/g, '/');
   if (controlUrl && routeUrl && controlUrl !== routeUrl) return conflictingIdentity;
-  if (!validDocumentIdentity(document)) return null;
-  // O ano indexado da ata pode diferir do ano da compra usado na rota.
-  if (type === 'ata') document.ano = route?.[2] ?? control?.ano ?? document.ano;
   const indexed = controlUrl ?? routeUrl;
-  return !indexed || indexed === documentPortalLink(document) ? document : conflictingIdentity;
+  if (indexed) {
+    const [kind, cnpj, ano, first, second] = indexed.split('/').slice(4);
+    // O ano indexado da ata pode diferir do ano da compra usado na rota.
+    if (ata && year(document.ano)) document.ano = ano;
+    if (
+      kind !== portalPath(type) ||
+      ata !== Boolean(second) ||
+      (isCnpj(document.cnpj) && document.cnpj !== cnpj) ||
+      (year(document.ano) && document.ano !== ano) ||
+      differsSequence(document.sequencial, second ?? first) ||
+      differsSequence(sequencial_compra, first)
+    )
+      return conflictingIdentity;
+  }
+  return validDocumentIdentity(document) ? document : null;
 }
 export function documentIdentity(raw, url = safeLink(raw.item_url, true)) {
   const document = indexedDocumentIdentity(raw, url);

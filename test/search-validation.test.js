@@ -131,3 +131,25 @@ test('Busca e CSV detectam divergência entre controle e URL mesmo sem o sequenc
   for (const scope of ['page', 'all'])
     await assert.rejects(s.export(query(), undefined, undefined, { scope }), { code: 'INVALID_UPSTREAM' });
 });
+
+test('Busca e CSV comparam os componentes disponíveis quando o índice está incompleto', async () => {
+  const cnpj = '00000000000000',
+    other = '00509968000148';
+  const incomplete = document(1, { numero_sequencial: null, numero_controle_pncp: null });
+  const s = service([
+    { ...incomplete, item_url: `/compras/${other}/2026/1` },
+    { ...incomplete, item_url: `/compras/${cnpj}/2025/1` },
+    { ...incomplete, item_url: `/contratos/${cnpj}/2026/1` },
+    { ...incomplete, orgao_cnpj: null, numero_sequencial: '2', item_url: `/compras/${cnpj}/2026/1` },
+    { ...incomplete, numero_controle_pncp: `${other}-1-000001/2026` },
+    { ...incomplete, item_url: `/compras/${cnpj}/2026/0001/` }
+  ]).service;
+  const result = await s.execute(query());
+  const consistent = result.data.at(-1);
+  assert.equal(result.data.length, 6);
+  assert(result.data.slice(0, -1).every(row => row._identity_conflict && row.url_pncp === null));
+  assert(result.data.every(row => row._document === null));
+  assert.equal(consistent._identity_conflict, undefined);
+  assert.equal(consistent.url_pncp, `https://pncp.gov.br/app/editais/${cnpj}/2026/0001/`);
+  await assert.rejects(s.export(query(), undefined, undefined, { scope: 'page' }), { code: 'INVALID_UPSTREAM' });
+});

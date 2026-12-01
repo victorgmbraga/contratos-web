@@ -12,6 +12,7 @@ import {
 } from './document-details.js';
 
 import { delay } from './operation.js';
+import { itemNumberKey } from './validation.js';
 export { delay, operation } from './operation.js';
 export const UNPAGED_CACHE_TTL = 30_000;
 const MAX_RETRY_AFTER_MS = 300_000;
@@ -22,7 +23,7 @@ const childSequenceFields = {
 };
 function checkSequence(record, field, expected) {
   assert(
-    record == null || !Object.hasOwn(record, field) || scalarText(record[field])?.replace(/^0+/, '') === expected,
+    record == null || !Object.hasOwn(record, field) || itemNumberKey(record[field]) === expected,
     'INVALID_UPSTREAM',
     'Sequencial inválido ou divergente na resposta do PNCP.',
     502,
@@ -474,9 +475,18 @@ export class PncpClient {
       'Serviço de resultados do item retornou formato inesperado.',
       502
     );
+    const sequences = new Set();
     return (result || []).map(record => {
       checkSequence(record, 'numeroItem', String(item));
-      return projectItemResult(record);
+      const projected = projectItemResult(record);
+      const sequence = itemNumberKey(projected.sequencial);
+      if (sequence) {
+        assert(!sequences.has(sequence), 'INVALID_UPSTREAM', 'Resultado homologado duplicado.', 502, {
+          field: 'sequencialResultado'
+        });
+        sequences.add(sequence);
+      }
+      return projected;
     });
   }
   async relatedPage(purchase, resource, page, size, op) {

@@ -289,6 +289,20 @@ test('DOCUMENTS-04: detalhes completos mantêm datas, booleanos, códigos, valor
     );
 });
 
+test('Os vínculos de origem do contrato só geram navegação para o tipo indicado pelo campo', () => {
+  const origin = {
+    numeroControlePncpCompra: '01234567000189-2-000044/2026',
+    numeroControlePncpAta: '01234567000189-1-000057/2025'
+  };
+  const { fields } = projectDocument('contrato', { numeroControlePNCP: origin.numeroControlePncpCompra, ...origin });
+  for (const [key, value] of Object.entries(origin)) {
+    const field = fields.find(field => field.field === key);
+    assert.equal(field.value, value);
+    assert.equal(field.document, undefined);
+    assert.equal(field.url, undefined);
+  }
+});
+
 test('DOCUMENTS-24: órgão e unidade são exibidos como código - nome, como no PNCP', () => {
   const native = projectDocument('contrato', {
     numeroControlePNCP: '01234567000189-2-000044/2026',

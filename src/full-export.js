@@ -1,6 +1,6 @@
 import { AppError, assert } from './errors.js';
 import { queryableItemNumber, validateQuery } from './validation.js';
-import { project, plain, scalarText } from './adapter.js';
+import { project, plain, scalarText, controlDocument, documentPortalLink } from './adapter.js';
 import { delay, operation } from './operation.js';
 import { documentNames } from './schema.js';
 import { documentResources } from './document-details.js';
@@ -34,8 +34,9 @@ function checkUniqueRecords(records) {
   const sequences = new Set(),
     urlHasSequence = new Map();
   for (const record of records) {
-    const sequence = (record.sequencial ?? record.sequencialDocumento)?.replace(/^0+/, ''),
-      url = record.url;
+    const sequence = (record.sequencial ?? record.sequencialDocumento)?.replace(/^0+/, '');
+    const control = record.url ? null : controlDocument(record.numero_controle_pncp);
+    const url = record.url ?? (control && documentPortalLink(control));
     const duplicateSequence = sequence && sequences.has(sequence);
     const duplicateUrl = url && urlHasSequence.has(url) && (!sequence || !urlHasSequence.get(url));
     assert(
@@ -276,7 +277,7 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
       await guard(entry, resource, async () => {
         const records = plain(await pages(entry, identity, resource));
         const hasChildren = type === 'contrato' && childResources.includes(resource);
-        if (hasChildren || resource === 'arquivos') checkUniqueRecords(records);
+        if (hasChildren || ['arquivos', 'atas', 'contratos'].includes(resource)) checkUniqueRecords(records);
         entry.listagens[resource] = records;
         if (resource === 'arquivos') entry.arquivos.push(...records.map(record => fileRecord('arquivos', record)));
         if (hasChildren)
