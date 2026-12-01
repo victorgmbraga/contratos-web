@@ -76,8 +76,8 @@ test('PROPOSTAS-03: colunas opcionais de início e fim das propostas em editais'
   assert.equal(row.data_inicio_vigencia, '2026-11-05T08:00');
   assert.equal(row.data_fim_vigencia, '2026-11-18T10:00');
   const renderCell = createCellRenderer(node);
-  assert.equal(renderCell('2026-11-05T08:00', start).textContent, '05/11/2026 08:00');
-  assert.equal(renderCell('2026-11-18T10:00:59', end).textContent, '18/11/2026 10:00');
+  assert.equal(renderCell('2026-11-05T08:00', start).textContent, '05/11/2026 08:00 (horário de Brasília)');
+  assert.equal(renderCell('2026-11-18T10:00:59', end).textContent, '18/11/2026 10:00 (horário de Brasília)');
   assert.equal(renderCell('2026-11-05', end).textContent, '05/11/2026');
   assert.equal(renderCell(null, end).textContent, '—');
 });

@@ -140,6 +140,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.results-cell:is([data-field='data_inicio_vigencia'], [data-field='data_fim_vigencia']) {
+  white-space: normal;
+}
 .results-cell > span.status-cell {
   display: inline-block;
   max-width: 100%;

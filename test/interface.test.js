@@ -510,7 +510,7 @@ test('FILTER-YEARS-UI-01: preserva anos fora de AAAA nas opções, seleções, b
   );
 });
 
-test('DETAIL-DEADLINES-01: prazos de propostas indicam o horário de Brasília na busca e no link direto', async () => {
+test('DETAIL-DEADLINES-01: prazos de propostas preservam o horário publicado na busca e no link direto', async () => {
   const deadlines = ui =>
     ui.nodes
       .get('detail-panel-detalhes')
@@ -518,11 +518,11 @@ test('DETAIL-DEADLINES-01: prazos de propostas indicam o horário de Brasília n
       .filter(([title]) => title.endsWith('do recebimento de propostas'));
   const expected = [
     ['Início do recebimento de propostas', '18/11/2026 08:30 (horário de Brasília)'],
-    ['Fim do recebimento de propostas', '08/12/2026 13:30 (horário de Brasília)']
+    ['Fim do recebimento de propostas', '08/12/2026 13:30 (-03:00)']
   ];
   const listed = await interfaceFixture();
   await listed.openDocument(
-    project(document(1, { data_inicio_vigencia: '2026-11-18T08:30', data_fim_vigencia: '2026-12-08T13:30' }))
+    project(document(1, { data_inicio_vigencia: '2026-11-18T08:30', data_fim_vigencia: '2026-12-08T13:30:00-03:00' }))
   );
   assert.deepEqual(deadlines(listed), expected);
 
@@ -532,11 +532,67 @@ test('DETAIL-DEADLINES-01: prazos de propostas indicam o horário de Brasília n
       projectDocument('edital', {
         numeroControlePNCP: '00000000000000-1-000001/2026',
         dataAberturaProposta: '2026-11-18T08:30:00',
-        dataEncerramentoProposta: '2026-12-08T13:30:00'
+        dataEncerramentoProposta: '2026-12-08 13:30:00-03:00'
       })
   });
   await settle();
   assert.deepEqual(deadlines(direct), expected);
+});
+
+test('DETAIL-DIRECT-OBJECT-01: link direto recupera o objeto da linha quando a busca termina depois dos detalhes', async () => {
+  const source = service([document(1, { description: 'Objeto na busca' })]);
+  let finishSearch;
+  const pending = new Promise(resolve => {
+    finishSearch = resolve;
+  });
+  const ui = await interfaceFixture({
+    deferTableReady: true,
+    href: 'https://example.test/?detalhe=edital/00000000000000/2026/1',
+    queryHandler: async (query, { signal }) => {
+      await pending;
+      return source.service.execute(query, signal);
+    },
+    documentHandler: async () =>
+      projectDocument('edital', { numeroControlePNCP: '00000000000000-1-000001/2026', objetoCompra: null })
+  });
+  const started = ui.startTable();
+  const object = () => ui.nodes.get('details-content').children[0]?.textContent;
+  try {
+    assert(await until(() => object() === 'Objeto não informado.'));
+  } finally {
+    finishSearch();
+    await started;
+  }
+  assert.equal(object(), 'Objeto na busca');
+  assert.equal(ui.requests.length, 1);
+});
+
+test('DETAIL-DIRECT-OBJECT-02: histórico atualiza o objeto ausente na linha da busca anterior', async () => {
+  const previous = service([document(1, { description: null })]);
+  const current = service([document(1, { description: 'Objeto atualizado' })]);
+  let finishSearch;
+  const pending = new Promise(resolve => {
+    finishSearch = resolve;
+  });
+  const ui = await interfaceFixture({
+    queryHandler: async (query, { signal }) => {
+      if (!query.q) return previous.service.execute(query, signal);
+      await pending;
+      return current.service.execute({ ...query, q: '' }, signal);
+    },
+    documentHandler: async () =>
+      projectDocument('edital', { numeroControlePNCP: '00000000000000-1-000001/2026', objetoCompra: null })
+  });
+  assert.equal(ui.rows()[0].objeto_compra, null);
+  const restored = ui.browser.visit('https://example.test/?q=nova&detalhe=edital/00000000000000/2026/1');
+  try {
+    assert(await until(() => ui.nodes.get('detail-tab-detalhes')?.dataset.state === 'loaded'));
+  } finally {
+    finishSearch();
+    await restored;
+  }
+  assert.equal(ui.nodes.get('details-content').children[0].textContent, 'Objeto atualizado');
+  assert.equal(ui.requests.length, 2);
 });
 
 test('DETAIL-TABS-01: rótulos, campos, vínculos ARIA e links de cabeçalho correspondem ao documento aberto', async () => {
@@ -1337,7 +1393,9 @@ test('EXPORT-UI-03: falha é exibida acima da tabela e permite tentar exportar n
 
 test('EXPORT-UI-04: uma nova consulta cancela a exportação e descarta seu download tardio', async () => {
   let finish, signal;
+  const source = service([document(1, { numero_controle_pncp: '00000000000000-1-000002/2026' })]);
   const ui = await interfaceFixture({
+    queryHandler: (query, { signal }) => source.service.execute(query, signal),
     exportHandler: (input, options) => {
       signal = options.signal;
       return new Promise(resolve => {
@@ -1351,6 +1409,7 @@ test('EXPORT-UI-04: uma nova consulta cancela a exportação e descarta seu down
   assert.equal(signal.aborted, true);
   assert.equal(ui.nodes.get('export-button').disabled, false);
   assert.match(ui.nodes.get('notice-message').textContent, /exportação em andamento foi cancelada pela nova consulta/i);
+  assert.match(ui.nodes.get('notice-message').textContent, /identificadores conflitantes/i);
   assert.equal(ui.nodes.get('notice').className, 'notice warning');
   finish();
   await exporting;

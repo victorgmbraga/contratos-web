@@ -81,11 +81,18 @@ test('CNPJ alfanumérico mantém as letras na identificação mista, fornecedor 
   assert.equal(controlDocument('12ABC3450001XY-1-000001/2026'), null);
 });
 
-test('FORMAT-01: prazos sem fuso indicam o horário de Brasília, sem segundos', () => {
+test('FORMAT-01: tabela e painel exibem prazos publicados sem segundos e identificam o fuso', () => {
+  const render = createCellRenderer((_tag, textContent) => ({ textContent }));
   for (const value of ['2026-11-18T08:30', '2026-11-18T08:30:00', '2026-11-18 08:30:00.123'])
     assert.equal(brasiliaTime(value), '18/11/2026 08:30 (horário de Brasília)');
   assert.equal(brasiliaTime('2026-11-18'), '18/11/2026');
   assert.equal(brasiliaTime(null), '—');
-  for (const value of ['2026-11-18T08:30:00Z', '2026-11-18T08:30:00-04:00'])
-    assert.equal(brasiliaTime(value), time(value), 'fuso explícito não recebe o rótulo');
+  for (const [value, zone] of [
+    ['2026-11-18T08:30:00Z', 'UTC'],
+    ['2026-11-18T08:30:00-03:00', '-03:00']
+  ]) {
+    const expected = '18/11/2026 08:30 (' + zone + ')';
+    assert.equal(brasiliaTime(value), expected);
+    assert.equal(render(value, { field: 'data_inicio_vigencia', type: 'datetime' }).textContent, expected);
+  }
 });

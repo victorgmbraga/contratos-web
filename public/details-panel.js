@@ -84,9 +84,12 @@ export function createDetailsPanel({
       state.detailActivate(selection.tab);
       return Promise.resolve();
     }
-    const indexed = state.lastResult?.data.find(doc => sameDocument(detailIdentity(doc), selection.document));
+    const indexed = indexedRowFor(selection.document);
     const row = indexed ? { ...indexed, _direct_link: true } : directDetailRow(selection.document);
     return openDetails(row, { tab: selection.tab, sync: false, searchReady, navigationMode: 'restore' });
+  }
+  function indexedRowFor(identity) {
+    return state.lastResult?.data.find(row => !row._identity_conflict && sameDocument(detailIdentity(row), identity));
   }
   async function searchRowFor(identity, searchReady, doc, signal) {
     const control = doc.numero_controle_pncp;
@@ -804,11 +807,20 @@ export function createDetailsPanel({
           detailPanel.replaceChildren(grid, detailStatus, retryDetails);
           updateDetails(data.fields.length, 'loaded');
           if (data.objeto) objectSummary.textContent = data.objeto;
-          else if (doc._detail_from_url) objectSummary.textContent = 'Objeto não informado.';
+          else if (doc._direct_link && !doc.objeto_compra) {
+            objectSummary.textContent = 'Objeto não informado.';
+            void searchReady.then(() => {
+              if (!session.current('detail', token)) return;
+              const object = indexedRowFor(identity)?.objeto_compra;
+              if (object) {
+                objectSummary.textContent = object;
+                updateSummary();
+              }
+            });
+          }
           updateSummary();
           if (forceDetails) {
-            const indexed = state.lastResult?.data.find(row => sameDocument(detailIdentity(row), identity));
-            $('details-kind').textContent = data.titulo || indexed?.titulo || doc.titulo;
+            $('details-kind').textContent = data.titulo || indexedRowFor(identity)?.titulo || doc.titulo;
           }
           detailStatus.textContent = '';
           detailStatus.hidden = true;

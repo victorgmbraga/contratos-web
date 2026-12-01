@@ -577,12 +577,10 @@ export function createApplicationUI(
     $('window-warning').hidden = !windowWarning;
     $('window-warning-tooltip').textContent = windowWarning?.message || '';
     tooltips.hideWindowTooltip();
-    const warnings = result.warnings.filter(w => w.code !== 'WINDOW_LIMITED');
-    notice(warnings.map(w => w.message).join('\n'), warnings.length ? 'warning' : '');
-    if (exportWarning) {
-      notice('A exportação em andamento foi cancelada pela nova consulta.', 'warning');
-      exportWarning = false;
-    }
+    const warnings = result.warnings.filter(w => w.code !== 'WINDOW_LIMITED').map(w => w.message);
+    if (exportWarning) warnings.push('A exportação em andamento foi cancelada pela nova consulta.');
+    exportWarning = false;
+    notice(warnings.join('\n'), warnings.length ? 'warning' : '');
     state.table.renderPage({ rows: result.data, page: result.page, pageSize: result.size, lastPage: result.last_page });
     status(result.data.length ? 'success' : 'empty');
   }

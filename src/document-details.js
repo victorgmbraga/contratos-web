@@ -137,11 +137,12 @@ const indexedTypes = { data_inicio_vigencia: { edital: 'datetime' }, data_fim_vi
 function displayValue(value) {
   return plain(value, item => (isExactJsonNumber(item) ? item.toString() : item));
 }
+const hasText = value => value != null && (typeof value !== 'string' || !!value.trim());
 function indexedValue(value) {
   value = displayValue(value);
   if (value == null) return null;
   if (Array.isArray(value)) {
-    const items = value.filter(item => item != null && item !== '');
+    const items = value.filter(hasText);
     if (!items.length) return null;
     if (items.every(item => typeof item !== 'object')) return items.map(item => String(item)).join(', ');
     value = items;
@@ -154,7 +155,7 @@ function indexedValue(value) {
       return null;
     }
   }
-  return typeof value === 'string' && !value.trim() ? null : value;
+  return hasText(value) ? value : null;
 }
 function indexedType(key, value) {
   if (typeof value === 'boolean') return 'boolean';
@@ -238,8 +239,6 @@ const omittedFields = new Set([
   'ano',
   'numero_sequencial'
 ]);
-// Listas só com valores vazios, como `[null]`, não descrevem o identificador correspondente.
-const hasIndexedValue = value => [value].flat().some(item => item != null && item !== '');
 function indexedField(path, title, type, value) {
   if (type === 'boolean') return { field: path, title, type, value: value === true };
   const text = type === 'text' ? String(value) : type === 'decimal' ? optionalDecimal(value) : scalarText(value);
@@ -341,7 +340,7 @@ export function indexedDocumentFields(record) {
   const type = scalarText(record.document_type),
     fields = [],
     seen = new Set();
-  const hasDescription = path => descriptionCounterparts(path).some(pair => hasIndexedValue(record[pair]));
+  const hasDescription = path => descriptionCounterparts(path).some(pair => indexedValue(record[pair]) != null);
   for (const definition of indexedDefinitions) {
     const path = definition.path;
     seen.add(path);
@@ -531,10 +530,8 @@ const nativeLabels = {
   'unidadeSubRogada.municipioNome': 'Município da unidade sub-rogada',
   'unidadeSubRogada.ufSigla': 'UF da unidade sub-rogada'
 };
-function nativeExtraField(path, value) {
-  const label = own(nativeLabels, path) || indexedLabel(path.split('.').pop()),
-    normalized = indexedValue(value);
-  if (normalized == null) return null;
+function nativeExtraField(path, normalized) {
+  const label = own(nativeLabels, path) || indexedLabel(path.split('.').pop());
   if (typeof normalized === 'boolean') return indexedField(path, label, 'boolean', normalized);
   if (/valor/i.test(path)) {
     const decimal = optionalDecimal(normalized);
@@ -547,7 +544,7 @@ function nativeExtraField(path, value) {
   }
   if (/numeroControlePncp/i.test(path)) return indexedField(path, label, 'control', normalized);
   if (/link|url/i.test(path)) return indexedField(path, label, 'link', normalized);
-  if (/^\d{4}-\d{2}-\d{2}T/.test(normalized) && /recebimento|proposta|inclusao|alteracao/i.test(path))
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:/.test(normalized) && /recebimento|proposta|inclusao|alteracao/i.test(path))
     return { field: path, title: label, type: 'datetime', value: String(normalized) };
   if (
     /^\d{4}-\d{2}-\d{2}/.test(normalized) &&
@@ -563,12 +560,8 @@ function nativeExtraFields(record, curated) {
   while (stack.length) {
     const { value, path } = stack.pop();
     if (path && omittedFields.has(path)) continue;
-    if (value == null || value === '' || (Array.isArray(value) && !value.length)) continue;
-    if (Array.isArray(value)) {
-      leaves.push({ path, value });
-      continue;
-    }
-    if (typeof value === 'object') {
+    if (value == null) continue;
+    if (typeof value === 'object' && !Array.isArray(value)) {
       const entries = Object.entries(value);
       for (let i = entries.length - 1; i >= 0; i--) {
         const [key, item] = entries[i];
@@ -576,7 +569,8 @@ function nativeExtraFields(record, curated) {
       }
       continue;
     }
-    leaves.push({ path, value });
+    const normalized = indexedValue(value);
+    if (normalized != null) leaves.push({ path, value: normalized });
   }
   // Curated fields are still considered as descriptions for their code pairs.
   const described = new Set(leaves.map(({ path }) => path));

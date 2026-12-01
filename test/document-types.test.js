@@ -1063,9 +1063,17 @@ test('DOCUMENTS-27: nome vazio em lista não oculta o identificador e createdAt 
       criterio_julgamento_id: ['1'],
       criterio_julgamento_nome: nome
     }).map(({ title, value }) => [title, value]);
-  for (const empty of [[null], [''], [], null])
+  for (const empty of [[null], [''], ['   '], '   ', [], null])
     assert.deepEqual(criteria(empty), [['ID do critério de julgamento', '1']], JSON.stringify(empty));
   assert.deepEqual(criteria(['Menor preço']), [['Critério de julgamento', 'Menor preço']]);
+  const { fields } = projectDocument('edital', {
+    numeroControlePNCP: '01234567000189-1-000001/2026',
+    amparoLegal: { codigo: 19, descricao: '   ' }
+  });
+  assert.deepEqual(
+    fields.filter(({ field }) => field.startsWith('amparoLegal.')).map(({ field, value }) => [field, value]),
+    [['amparoLegal.codigo', '19']]
+  );
 });
 
 test('DOCUMENTS-28: prazos de propostas do edital nativo têm rótulo próprio e preservam o horário', () => {

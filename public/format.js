@@ -17,15 +17,13 @@ const time = value => {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? String(value) : timeFormatter.format(parsed);
 };
-// Data e hora como publicadas pelo PNCP (sem fuso), sem conversão pelo relógio local.
-const dateTime = value => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(String(value ?? ''));
-  return match ? `${match[3]}/${match[2]}/${match[1]} ${match[4]}:${match[5]}` : date(value);
+// Prazos mantêm o horário publicado pelo PNCP, inclusive quando há fuso explícito.
+const brasiliaTime = value => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(value);
+  if (!match) return time(value);
+  const zone = match[6];
+  return `${match[3]}/${match[2]}/${match[1]} ${match[4]}:${match[5]} (${zone === 'Z' ? 'UTC' : zone || 'horário de Brasília'})`;
 };
-// Os prazos de propostas são publicados no horário de Brasília. Valores com fuso explícito ou sem horário
-// seguem a formatação comum, para não receber um rótulo incorreto.
-const brasiliaTime = value =>
-  /^[\d-]{10}[T ][\d:.]+$/.test(value) ? `${dateTime(value)} (horário de Brasília)` : time(value);
 const date = value =>
   value ? (/^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10).split('-').reverse().join('/') : value) : '—';
 function quantity(value) {
@@ -51,7 +49,7 @@ export function createCellRenderer(el) {
         : column.type === 'date'
           ? date(value)
           : column.type === 'datetime'
-            ? dateTime(value)
+            ? brasiliaTime(value)
             : column.type === 'decimal'
               ? money(value)
               : column.type === 'boolean'
@@ -115,4 +113,4 @@ export function filterValueText(capability, value) {
   if (capability?.type === 'integer' && /^-?\d+$/.test(text)) return fmtInt(Number(text));
   return text;
 }
-export { fmtInt, time, date, dateTime, brasiliaTime, quantity, money };
+export { fmtInt, time, date, brasiliaTime, quantity, money };
