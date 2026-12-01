@@ -48,7 +48,7 @@ O GitHub Pages não interpreta `_headers`. A CSP e a política de referrer do HT
 
 Em provedores como Cloudflare Pages, use comando de build `npm run build`, saída `dist-browser` e Node.js 24 para o build. Em Nginx, Apache ou outro servidor, sirva os mesmos arquivos com MIME correto.
 
-O build gera `_headers` com a política de segurança definida em [`vite.config.js`](../vite.config.js). O `sw.js` é registrado somente em HTTPS e mantém em cache apenas os assets com hash em `/assets/*`; HTML, configuração e chamadas ao PNCP continuam indo à rede. O nome do cache recebe um hash dos assets de cada build, e a ativação remove versões anteriores.
+O build gera `_headers` com a política de segurança definida em [`vite.config.js`](../vite.config.js). O `sw.js` é registrado somente em HTTPS e mantém em cache apenas os assets com hash em `/assets/*`. HTML, configuração e chamadas ao PNCP continuam indo à rede. O nome do cache recebe um hash dos assets de cada build. A ativação conserva os caches do build atual e do build ativo imediatamente anterior, o que permite às abas abertas recuperar os assets antigos já armazenados.
 
 - Scripts e Worker da própria origem, mais o boot do tema embutido, autorizado pelo hash SHA-256 do seu conteúdo (calculado pelo build); conexões à própria origem e a `https://pncp.gov.br`.
 - `X-Content-Type-Options: nosniff` e `Referrer-Policy: no-referrer`.
@@ -66,4 +66,4 @@ Abra `pncp-diagnostic.html` no domínio publicado para conferir o acesso real ao
 
 Atualize HTML, configuração e bundles como um conjunto. Os assets têm nomes com hash; preserve os anteriores temporariamente quando o provedor permitir, para atender abas abertas. HTML e configuração devem ser revalidados. Depois da publicação, abra uma nova aba e repita uma pesquisa.
 
-Para restaurar uma publicação, use HTML, configuração e bundles de um mesmo artefato aprovado, mantendo seus nomes e caminhos, e verifique a aplicação novamente. Ao publicar uma nova versão, o Service Worker ativa um cache com novo hash e remove os caches anteriores; os nomes com hash garantem que o HTML novo referencie os bundles corretos.
+Para restaurar uma publicação, use HTML, configuração e bundles de um mesmo artefato aprovado, mantendo seus nomes e caminhos, e verifique a aplicação novamente. Os nomes com hash garantem que o HTML referencie os bundles do build publicado.

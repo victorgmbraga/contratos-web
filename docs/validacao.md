@@ -131,7 +131,7 @@ O comando [`test/browser-smoke.mjs`](../test/browser-smoke.mjs) executa as segui
 | Buscas prontas e salvas | [`test/search-library.browser.mjs`](../test/search-library.browser.mjs): busca pronta aplica texto e filtros e pesquisa, busca salva persiste após recarregar, pesquisa e é removida, e axe no painel em 1280 e 390 px nos dois temas |
 | Dicas de busca | [`test/search-help.browser.mjs`](../test/search-help.browser.mjs): posição no campo, painel dentro da tela, exemplos, Escape e foco, texto enviado ao PNCP sem alteração e axe em 1280 e 390 px nos dois temas |
 | Municípios e recentes | [`test/municipality-filter.browser.mjs`](../test/municipality-filter.browser.mjs): relação do IBGE carregada só ao usar o campo, busca desde a primeira letra sem consultar o PNCP, nome após recarregar, usados recentemente e axe nas listas com títulos e orientações |
-| Service Worker | Instalação, cache de assets, atualização, remoção seletiva de caches antigos e resposta pela rede quando o armazenamento falha |
+| Service Worker | Atualização do worker legado, assets em cache para abas já abertas, build atual em novas abas, retenção de duas versões após atualização ou rollback e acesso à rede quando o armazenamento falha |
 | Build de produção | `dist-browser/`, assets e Worker na raiz e em subdiretório |
 | Layout | Cores, fontes, espaçamentos e bordas comparados com [`test/layout-baseline.json`](../test/layout-baseline.json), nos três tipos em 1440, 1068 e 390 pixels; o subdiretório conserva seus testes de assets, Worker e links |
 | CORS controlado | Uma verificação por navegador com duas origens locais, permissão e bloqueio de leitura e exposição de `Retry-After`, independente do caminho de hospedagem |

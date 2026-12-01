@@ -142,21 +142,18 @@ export default defineConfig(({ command, mode }) => {
             fileName: 'og-image.png',
             source: await readFile(new URL('./public/og-image.png', import.meta.url))
           });
-          const assetVersion = createHash('sha256')
-            .update(
-              Object.keys(bundle)
-                .filter(name => name.startsWith('assets/'))
-                .sort()
-                .join('\n')
-            )
-            .digest('hex')
-            .slice(0, 12);
+          const assets = Object.keys(bundle)
+            .filter(name => name.startsWith('assets/'))
+            .sort();
+          const assetVersion = createHash('sha256').update(assets.join('\n')).digest('hex').slice(0, 12);
           const swSource = await readFile(new URL('./public/sw.js', import.meta.url), 'utf8');
-          const sw = swSource.replace(
-            "const CACHE = 'contratos-web-assets-v1';",
-            `const CACHE = 'contratos-web-assets-${assetVersion}';`
-          );
-          if (sw === swSource) throw new Error('Marcador de cache ausente em public/sw.js.');
+          const cacheMarker = "const CACHE = 'contratos-web-assets-v1';",
+            assetsMarker = 'const ASSETS = [];';
+          if (!swSource.includes(cacheMarker) || !swSource.includes(assetsMarker))
+            throw new Error('Marcador de cache ou assets ausente em public/sw.js.');
+          const sw = swSource
+            .replace(cacheMarker, `const CACHE = 'contratos-web-assets-${assetVersion}';`)
+            .replace(assetsMarker, `const ASSETS = ${JSON.stringify(assets)};`);
           this.emitFile({ type: 'asset', fileName: 'sw.js', source: sw });
           this.emitFile({
             type: 'asset',
