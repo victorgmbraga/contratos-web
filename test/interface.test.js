@@ -3436,28 +3436,30 @@ test('FILTER-LABEL-FRESHNESS: atualiza a etiqueta da busca quando o modal recarr
   assert.equal((await ui.options('modalidades'))[0].getAttribute('aria-label'), 'Atualizada');
 });
 
-test('FILTER-LABEL-FRESHNESS: mantém o nome da fonte quando o domínio parcial é omitido', async () => {
+test('FILTER-LABEL-FRESHNESS: mantém o nome da fonte quando o domínio parcial é omitido ou vazio', async () => {
   let now = 1000,
-    omit = false;
+    omit;
   const ui = await interfaceFixture({
     href: 'https://example.test/?fontes=3',
     cacheSettings: { now: () => now },
     domainHandler: async (payload, options, core) => {
       const domains = await core.domains(payload.type, payload.normatives, options.signal, null, payload.field);
       const filters = { ...domains.filters };
-      if (omit) delete filters.fontes;
+      if (omit === 'omitido') delete filters.fontes;
+      else if (omit === 'vazio') filters.fontes = [];
       else if (!payload.field || payload.field === 'fontes') filters.fontes = [{ id: '3', label: 'Compras.gov.br' }];
       return { ...domains, filters };
     }
   });
   const chip = () => ui.nodes.get('native-chips').children[0]?.textContent;
   assert(await until(() => chip()?.includes('Compras.gov.br')));
-  omit = true;
-  now += FILTER_OPTIONS_TTL;
-  await ui.nodes.get('filters-button').fire('click');
-  assert.match(chip(), /Compras.gov.br/);
-  ui.nodes.get('filters-dialog').close();
-  assert.match(chip(), /Compras.gov.br/);
+  for (omit of ['omitido', 'vazio']) {
+    now += FILTER_OPTIONS_TTL;
+    await ui.nodes.get('filters-button').fire('click');
+    assert.match(chip(), /Compras.gov.br/);
+    await ui.nodes.get('apply-filters').fire('click');
+    assert.match(chip(), /Compras.gov.br/);
+  }
 });
 
 test('FILTER-LABEL-FRESHNESS: resposta atrasada de normativos anteriores não altera a etiqueta aplicada', async () => {
@@ -4718,6 +4720,84 @@ test('CACHE-UI-01: revisitar uma página em cache não repete a consulta', async
   await ui.pageChange(1);
   assert.equal(ui.requests.length, second);
   assert.equal(ui.state().page, 1);
+});
+
+test('CACHE-UI-03: atualizar invalida as outras páginas mesmo com o mesmo total', async () => {
+  let shift = 0;
+  const ui = await interfaceFixture({
+    queryHandler: async ({ page, size }) => {
+      const start = (page - 1) * size;
+      return {
+        data: Array.from({ length: Math.min(size, 201 - start) }, (_, i) => project(document(start + i + 1 - shift))),
+        total: 201,
+        page,
+        size,
+        last_page: 3,
+        last_row: 201,
+        warnings: []
+      };
+    }
+  });
+  await ui.pageChange(2);
+  await ui.pageChange(1);
+  shift = 1;
+  await ui.nodes.get('refresh-button').fire('click');
+  const last = ui.rows().at(-1).id;
+  await ui.pageChange(2);
+  assert.equal(last, '99');
+  assert.equal(ui.rows()[0].id, '100');
+  assert.equal(ui.requests.length, 4);
+});
+
+test('FILTER-LABELS-UI: a linha da busca resolve o nome enquanto a consulta auxiliar está pendente', async () => {
+  let release;
+  const delayed = new Promise(resolve => {
+    release = resolve;
+  });
+  const ui = await interfaceFixture({
+    deferTableReady: true,
+    href: 'https://example.test/?orgaos=90939&q=software',
+    domainHandler: async () => ({ filters: { ufs: [] } }),
+    queryHandler: async query => {
+      if (!query.q) {
+        await delayed;
+        throw new Error('Consulta auxiliar indisponível');
+      }
+      const row = { ...project(document(1)), orgao_id: '90939', orgao_nome: 'Órgão presente na busca' };
+      return { data: [row], total: 1, page: 1, size: query.size, last_page: 1, last_row: 1, warnings: [] };
+    }
+  });
+  try {
+    assert(await until(() => ui.requests.some(query => !query.q)));
+    await ui.startTable();
+    assert.match(ui.nodes.get('native-chips').children[0].textContent, /Órgão presente na busca/);
+  } finally {
+    release();
+  }
+  await settle();
+  assert.match(ui.nodes.get('native-chips').children[0].textContent, /Órgão presente na busca/);
+});
+
+test('FILTER-LABELS-UI: nomes da página aparecem antes da consulta auxiliar de outro ID', async () => {
+  const domains = Promise.withResolvers(),
+    auxiliary = Promise.withResolvers();
+  const ui = await interfaceFixture({
+    waitOptions: false,
+    href: 'https://example.test/?orgaos=100|200&q=software',
+    domainHandler: () => domains.promise,
+    queryHandler: async query => {
+      if (!query.q) return auxiliary.promise;
+      const row = { ...project(document(1)), orgao_id: '200', orgao_nome: 'Órgão da página' };
+      return { data: [row], total: 1, page: 1, size: query.size, last_page: 1, last_row: 1, warnings: [] };
+    }
+  });
+  try {
+    assert(await until(() => ui.requests.some(query => !query.q && query.pncp_filters.orgaos[0] === '100')));
+    assert.equal(ui.nodes.get('native-chips').children[0].textContent, 'Órgão: 100, Órgão da página');
+  } finally {
+    auxiliary.resolve({ data: [] });
+    domains.resolve({ filters: { ufs: [] } });
+  }
 });
 
 test('COLUMNS-UI-01: visibilidade das colunas é persistida por tipo documental', async () => {

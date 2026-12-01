@@ -30,7 +30,7 @@ export function createFiltersPanel({
   let municipalityCatalogFailed = false;
   function optionLabel(name, id, type = state.query.document_type) {
     const cap = state.schema.capabilities.find(cap => cap.name === name),
-      current = state.domains?.[cap?.domain]?.find(option => option.id === id)?.label;
+      current = state.domains[cap?.domain]?.find(option => option.id === id)?.label;
     return (
       (MUNICIPALITY_FIELDS.includes(name) ? municipalities?.get(id)?.label : undefined) ??
       (cap?.domain_kind === 'suggest' ? undefined : current) ??
@@ -39,27 +39,28 @@ export function createFiltersPanel({
       id
     );
   }
-  const pendingLabels = new WeakMap();
+  const pendingLabels = new WeakSet();
   async function resolveLabels(query, signal, rows = []) {
     if (signal.aborted) return;
     const type = query.document_type;
-    if (!pendingLabels.has(signal)) pendingLabels.set(signal, new Map());
-    const pending = pendingLabels.get(signal);
     // Municípios usam o código IBGE: o rótulo vem da relação local, sem consultar o PNCP.
     if (municipalities && MUNICIPALITY_FIELDS.some(field => query.pncp_filters[field]?.length))
       await municipalities.load().catch(() => {});
-    for (const [field, idField, nameField] of [
-      ['orgaos', 'orgao_id', 'orgao_nome'],
-      ['unidades', 'unidade_id', 'unidade_orgao_nome_unidade']
-    ]) {
-      for (const id of query.pncp_filters[field] || []) {
-        if (signal.aborted) return;
-        if (optionLabel(field, id, type) !== id) continue;
-        const key = labelKey(type, field, id);
-        if (!pending.has(key)) {
-          const task = (async () => {
-            let row = rows.find(row => row[idField] === id && row[nameField]);
-            if (!row) {
+    for (const source of [rows, null]) {
+      for (const [field, idField, nameField] of [
+        ['orgaos', 'orgao_id', 'orgao_nome'],
+        ['unidades', 'unidade_id', 'unidade_orgao_nome_unidade']
+      ]) {
+        for (const id of query.pncp_filters[field] || []) {
+          if (signal.aborted) return;
+          if (optionLabel(field, id, type) !== id) continue;
+          const key = labelKey(type, field, id);
+          const match = row => row[idField] === id && row[nameField];
+          let row = source?.find(match);
+          if (!row) {
+            if (source || pendingLabels.has(signal)) continue;
+            pendingLabels.add(signal);
+            try {
               const result = await service.call(
                 'execute',
                 {
@@ -76,25 +77,20 @@ export function createFiltersPanel({
                 },
                 { signal }
               );
-              row = result.data.find(row => row[idField] === id && row[nameField]);
-            }
-            if (signal.aborted || !row) return;
-            selectedLabels.set(key, row[nameField]);
-            const editor = filterFields.get(field);
-            if (editor && currentEditor(editor) && editor.draft.document_type === type) {
-              editor.selected = editor.selected.map(option =>
-                option.id === id ? { ...option, label: row[nameField] } : option
-              );
-              syncFilterEditor(editor);
-            }
-          })()
-            .catch(() => {
-              /* Preserva o ID e permite tentar novamente ao atualizar. */
-            })
-            .finally(() => pending.delete(key));
-          pending.set(key, task);
+              row = result.data.find(match);
+            } catch {}
+            pendingLabels.delete(signal);
+          }
+          if (!row || signal.aborted || optionLabel(field, id, type) !== id) continue;
+          const label = row[nameField];
+          selectedLabels.set(key, label);
+          updateFilterChips();
+          const editor = filterFields.get(field);
+          if (editor && currentEditor(editor) && editor.draft.document_type === type) {
+            editor.selected = editor.selected.map(option => (option.id === id ? { ...option, label } : option));
+            syncFilterEditor(editor);
+          }
         }
-        await pending.get(key);
       }
     }
   }
@@ -543,7 +539,7 @@ export function createFiltersPanel({
       cap.name !== 'amparos_legais' ||
       String(applied.normativos_base) === String(state.draft.pncp_filters.normativos_base)
     ) {
-      if (domains.filters[cap.domain]) mergeDomains({ [cap.domain]: options });
+      mergeDomains({ [cap.domain]: options });
       if (applied[cap.name] != null) updateFilterChips();
     }
     editor.options =
@@ -991,7 +987,7 @@ export function createFiltersPanel({
     }
   }
   function mergeDomains(domains) {
-    state.domains = { ...state.domains, ...domains };
+    for (const [name, options] of Object.entries(domains)) if (options.length) state.domains[name] = options;
   }
   // Descarta rascunho, domínios e consultas pendentes deste painel (troca de consulta ou de tipo).
   function resetFilters() {
@@ -1000,7 +996,7 @@ export function createFiltersPanel({
     session.next('legal');
     state.legalPending = false;
     state.legalError = false;
-    state.domains = null;
+    state.domains = {};
     state.draft = null;
   }
   function onDialogClose() {

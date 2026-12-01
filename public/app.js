@@ -72,7 +72,7 @@ export function createApplicationUI(
     abort: null,
     status: 'idle',
     draft: /** @type {SearchQuery | null} */ (null),
-    domains: null,
+    domains: {},
     domainAbort: null,
     legalAbort: null,
     legalPending: false,
@@ -179,12 +179,6 @@ export function createApplicationUI(
     for (const [key, entry] of state.resultCache)
       if (at - entry.at >= RESULT_CACHE_TTL || (entry.criteria === criteria && outdated(entry.result)))
         state.resultCache.delete(key);
-    while (state.resultCache.size > RESULT_CACHE_LIMIT) state.resultCache.delete(state.resultCache.keys().next().value);
-  }
-  function storeCachedResult(query, result) {
-    const criteria = criteriaKey(query);
-    state.resultCache.set(resultCacheKey(query), { at: Date.now(), criteria, result: cacheableResult(result) });
-    pruneResultCache(criteria, cached => cached.total !== result.total);
   }
   function syncQueryUrl(query, mode) {
     const href = window.location?.href;
@@ -615,7 +609,10 @@ export function createApplicationUI(
         await service.call('execute', { query }, { signal: controller.signal })
       );
       if (!session.current('query', seq)) throw new DOMException('Resposta anterior descartada.', 'AbortError');
-      storeCachedResult(query, result);
+      const criteria = criteriaKey(query);
+      pruneResultCache(criteria, cached => !cache || cached.total !== result.total);
+      state.resultCache.set(resultCacheKey(query), { at: Date.now(), criteria, result: cacheableResult(result) });
+      if (state.resultCache.size > RESULT_CACHE_LIMIT) state.resultCache.delete(state.resultCache.keys().next().value);
       renderResult(result, query, labels);
       return result;
     } catch (error) {
