@@ -1526,6 +1526,33 @@ test('QUERY-URL-UI-04: atualizar, repetir falha e exportar preservam a página e
   assert.equal(ui.browser.entries.length, 1);
 });
 
+test('Atualizar na área vazia e na barra repete a última busca confirmada', async () => {
+  const empty = service([]).service;
+  const ui = await interfaceFixture({
+    href: 'https://example.test/?q=consulta+vazia',
+    queryHandler(input) {
+      if (input.q === 'consulta com falha') throw new Error('Fonte indisponível');
+      return empty.execute(input);
+    }
+  });
+  const search = ui.nodes.get('search');
+  for (const button of [
+    () => ui.all.filter(node => node.tagName === 'button' && node.textContent === 'Atualizar').at(-1),
+    () => ui.nodes.get('refresh-button')
+  ]) {
+    search.value = 'consulta com falha';
+    await ui.nodes.get('search-form').fire('submit');
+    assert.match(ui.nodes.get('notice-message').textContent, /Fonte indisponível/);
+    await ui.nodes.get('retry-button').fire('click');
+    assert.equal(ui.requests.at(-1).q, 'consulta com falha');
+
+    await button().fire('click');
+    assert.equal(ui.requests.at(-1).q, 'consulta vazia');
+    assert.equal(search.value, 'consulta vazia');
+    assert.equal(new URL(ui.browser.href()).searchParams.get('q'), 'consulta vazia');
+  }
+});
+
 test('QUERY-URL-UI: página que deixou de existir oferece retorno à última disponível', async () => {
   const ui = await interfaceFixture({ href: 'https://example.test/?q=firewall&pagina=2' });
   const button = ui.nodes.get('retry-button');
@@ -2421,6 +2448,38 @@ test('FILTER-OPTIONS-UI-04: pré-carga lenta não bloqueia a tabela e abrir filt
   await ui.optionsReady;
   assert.equal(ui.field('ufs').disabled, false);
   assert.equal(ui.domainRequests.length, 8);
+});
+
+test('Filtro de coluna recupera o domínio fechado ausente na pré-carga compartilhada', async () => {
+  const gate = Promise.withResolvers();
+  let attempts = 0;
+  const ui = await interfaceFixture({
+    waitOptions: false,
+    itemFetcher: async (url, init) => {
+      const response = await demoFetch(url, init);
+      const parsed = new URL(url);
+      if (
+        parsed.pathname.endsWith('/filters') &&
+        parsed.searchParams.get('tipos_documento') === 'edital' &&
+        attempts++ === 0
+      ) {
+        await gate.promise;
+        const domains = await response.json();
+        delete domains.filters.modalidades;
+        return Response.json(domains);
+      }
+      return response;
+    }
+  });
+  const opening = ui.columnAction('modalidade_nome', 'filter');
+  await settle();
+  assert.equal(attempts, 1);
+  gate.resolve();
+  await opening;
+  await ui.optionsReady;
+  assert.equal(ui.field('modalidades').disabled, false);
+  assert.equal(ui.focusedField(), 'filter-modalidades');
+  assert.equal(attempts, 2);
 });
 
 test('Retry no painel recupera um domínio fechado ausente dos caches do navegador e do Worker', async () => {

@@ -370,9 +370,14 @@ export function createFilterOptionsCache(
       cached = await read(key);
     signal?.throwIfAborted();
     controller.signal.throwIfAborted();
-    return cached && (!domain || cached.filters[domain]?.length)
-      ? cached
-      : waitFor(load(key, request, priority), signal);
+    if (cached && (!domain || cached.filters[domain]?.length)) return cached;
+    for (;;) {
+      const joined = pending.get(key);
+      const result = await waitFor(load(key, request, priority), signal);
+      if (!domain || !joined || joined.payload.field === request.field || result.filters[domain]?.length) return result;
+      signal?.throwIfAborted();
+      controller.signal.throwIfAborted();
+    }
   }
   /**
    * @param {any} payload

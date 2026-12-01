@@ -550,7 +550,7 @@ export function createApplicationUI(
     }
     const refresh = el('button', 'Atualizar', 'button');
     refresh.type = 'button';
-    refresh.addEventListener('click', () => loadPage(state.query.page, 'push', { force: true }));
+    refresh.addEventListener('click', refreshResults);
     actions.append(refresh);
     state.placeholder.append(actions);
   }
@@ -658,6 +658,12 @@ export function createApplicationUI(
     state.query.page = page;
     urlMode = mode;
     return loadResultsPage(page, options).catch(() => {});
+  }
+  function refreshResults() {
+    if (!state.lastQuery || state.status === 'loading') return;
+    state.query = clone(state.lastQuery);
+    updateCriteria();
+    return loadPage(state.query.page, 'push', { force: true });
   }
   function changePage(page) {
     if (!state.lastQuery || state.status === 'loading') return;
@@ -1030,13 +1036,7 @@ export function createApplicationUI(
     );
     $('filters-button').addEventListener('click', () => filters.open());
     $('columns-button').addEventListener('click', () => openDialog('columns-dialog'));
-    $('refresh-button').addEventListener('click', async () => {
-      if (!state.lastQuery) return;
-      const { page } = state.lastQuery;
-      state.query = clone(state.lastQuery);
-      updateCriteria();
-      await loadPage(page, 'push', { force: true });
-    });
+    $('refresh-button').addEventListener('click', refreshResults);
     $('retry-button').addEventListener('click', () => {
       const page = Number($('retry-button').dataset.page);
       return loadPage(page || state.query.page, page ? 'replace' : 'push', { force: true });

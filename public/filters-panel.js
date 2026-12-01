@@ -335,16 +335,13 @@ export function createFiltersPanel({
         editor.group = group;
         filterFields.set(cap.name, editor);
         grid.append(editor.area);
-        if (cap.domain && !editor.municipal)
+        if (cap.domain && !editor.municipal) {
+          const specific =
+            (cap.name === target && cap.domain_kind === 'closed') ||
+            (cap.name === 'amparos_legais' && state.draft.pncp_filters.normativos_base?.length);
+          const shared = cap.domain_source === 'search' && !specific ? base : undefined;
           loads.push(
-            loadFilterOptions(
-              editor,
-              controller.signal,
-              cap.domain_source === 'search' &&
-                !(cap.name === 'amparos_legais' && state.draft.pncp_filters.normativos_base?.length)
-                ? base
-                : undefined
-            ).then(() => {
+            loadFilterOptions(editor, controller.signal, shared).then(() => {
               if (
                 cap.name === target &&
                 currentEditor(editor) &&
@@ -354,6 +351,7 @@ export function createFiltersPanel({
                 editor.input.focus({ preventScroll: true });
             })
           );
+        }
       }
     }
     $('filters-dialog').querySelector('.filters-body')?.scrollTo(0, 0);

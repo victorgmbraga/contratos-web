@@ -202,6 +202,52 @@ test('OPTIONS-06: leitores compartilham a chamada, cancelamento não interrompe 
   assert.equal(f.calls.length, 1);
 });
 
+test('Pedidos de domínios fechados recuperam opções ausentes da consulta compartilhada', async () => {
+  const list = key => ({ filters: { [key]: [{ id: '1', label: key }] } });
+  const pending = Promise.withResolvers();
+  const f = fixture({ handler: ({ field }) => (field ? list(field) : pending.promise) });
+  const base = f.cache.get({ type: 'edital' });
+  await tick();
+  const modalities = { type: 'edital', field: 'modalidades' };
+  const options = { priority: 'foreground' };
+  const first = f.cache.get(modalities, options),
+    second = f.cache.get(modalities, options),
+    otherField = f.cache.get({ type: 'edital', field: 'situacoes' }, options);
+  await tick();
+  assert.equal(f.calls.length, 1);
+  pending.resolve(list('ufs'));
+  assert.deepEqual((await base).filters, list('ufs').filters);
+  assert.deepEqual((await first).filters, list('modalidades').filters);
+  assert.deepEqual((await second).filters, list('modalidades').filters);
+  assert.deepEqual((await otherField).filters, list('situacoes').filters);
+  assert.deepEqual(
+    f.calls.map(({ field }) => field),
+    [null, 'modalidades', 'situacoes']
+  );
+});
+
+test('Pedidos cancelados ou já específicos não renovam a lista parcial', async () => {
+  const partial = { filters: { ufs: [{ id: 'DF', label: 'Distrito Federal' }] } };
+  const pending = Promise.withResolvers();
+  const f = fixture({ handler: ({ field }) => (field === null ? pending.promise : partial) });
+  const base = f.cache.get({ type: 'edital' });
+  await tick();
+  const payload = { type: 'edital', field: 'modalidades' };
+  const controller = new AbortController();
+  const request = f.cache.get(payload, { priority: 'foreground', signal: controller.signal });
+  await tick();
+  controller.abort();
+  await assert.rejects(request, { name: 'AbortError' });
+  pending.resolve(partial);
+  await base;
+  assert.equal(f.calls.length, 1);
+  assert.deepEqual((await f.cache.get(payload, { priority: 'foreground' })).filters, partial.filters);
+  assert.deepEqual(
+    f.calls.map(({ field }) => field),
+    [null, 'modalidades']
+  );
+});
+
 test('OPTIONS-07: falhas e formatos inválidos não persistem nem impedem pré-carregar as outras listas', async () => {
   let failed = true;
   const f = fixture({
