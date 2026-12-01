@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 
 // Responsive geometry belongs to the mobile suite; business flows stay in ui-smoke-*.mjs.
 export async function assertFilterLayout(page) {
+  // Desativa as transições de altura para comparar a área rolável antes e depois de abrir as sugestões.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const filter = name => page.locator(`#filter-${name}`);
   const check = message => console.log('PASS ' + message);
   for (const width of [320, 390, 768, 1057, 1440]) {

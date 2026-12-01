@@ -80,7 +80,10 @@ test('WORKFLOW-01: Chromium e Firefox validam em paralelo o mesmo build, sem rec
   assert.match(browser, /CONTRATOS_QA_BROWSER: \$\{\{ matrix\.browser \}\}/);
   assert.match(browser, /run: npm run test:browser -- --skip-build/);
   assert.doesNotMatch(browser, /run: npm run build/);
-  assert.equal(artifactName(browser, 'download-artifact'), artifactName(validate, 'upload-artifact'));
+  assert.match(validate, /BROWSER_ARTIFACT: browser-builds-\$\{\{ github\.run_attempt \}\}/);
+  assert.match(validate, /browser_artifact: \$\{\{ env\.BROWSER_ARTIFACT \}\}/);
+  assert.equal(artifactName(validate, 'upload-artifact'), '${{ env.BROWSER_ARTIFACT }}');
+  assert.equal(artifactName(browser, 'download-artifact'), '${{ needs.validate.outputs.browser_artifact }}');
   assert.match(browser, /id: browser_tests\n {8}run: npm run test:browser -- --skip-build/);
   assert.match(browser, /CONTRATOS_QA_DIAGNOSTICS_DIR: \$\{\{ runner\.temp \}\}\/browser-diagnostics/);
   assert.match(browser, /if: failure\(\) && steps\.browser_tests\.conclusion == 'failure'/);
@@ -97,9 +100,18 @@ test('WORKFLOW-02: Pages depende de toda a validação e publica somente o artef
     deploy.match(/^ {4}if: (.+)$/m)?.[1],
     "github.ref == 'refs/heads/main' && github.event_name != 'pull_request'"
   );
-  assert.equal(artifactName(deploy, 'download-artifact'), artifactName(jobs.get('validate'), 'upload-artifact'));
-  assert.match(deploy, /uses: actions\/upload-pages-artifact@[^\n]+\n {8}with:\n {10}path: dist-browser\n/);
-  assert(deploy.indexOf('uses: actions/upload-pages-artifact@') < deploy.indexOf('uses: actions/deploy-pages@'));
+  const validate = jobs.get('validate');
+  const pagesUpload = validate.split(/\n {6}- /).find(step => step.includes('uses: actions/upload-pages-artifact@'));
+  assert(pagesUpload);
+  assert(validate.indexOf('uses: actions/upload-pages-artifact@') > validate.indexOf('run: npm run test:budget'));
+  assert.equal(pagesUpload.match(/\n {8}if: (.+)/)?.[1], deploy.match(/^ {4}if: (.+)$/m)?.[1]);
+  assert.match(validate, /PAGES_ARTIFACT: github-pages-\$\{\{ github\.run_attempt \}\}/);
+  assert.match(validate, /pages_artifact: \$\{\{ env\.PAGES_ARTIFACT \}\}/);
+  assert.equal(artifactName(validate, 'upload-pages-artifact'), '${{ env.PAGES_ARTIFACT }}');
+  assert.match(pagesUpload, /\n {10}path: dist-browser\s*$/);
+  assert.equal(artifactName(deploy, 'download-artifact'), '${{ needs.validate.outputs.browser_artifact }}');
+  assert.doesNotMatch(deploy, /uses: actions\/upload-pages-artifact@/);
+  assert.match(deploy, /artifact_name: \$\{\{ needs\.validate\.outputs\.pages_artifact \}\}/);
   assert(deploy.indexOf('uses: actions/deploy-pages@') < deploy.indexOf('run: node test/verify-deployment.mjs'));
   assert.match(deploy, /SITE_URL: https:\/\/contratos-web\.net\.br\//);
   assert.match(source, /workflow_dispatch:/);
