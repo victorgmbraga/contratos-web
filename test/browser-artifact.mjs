@@ -147,6 +147,47 @@ try {
         assert.equal(json.resumo.arquivos, files.length);
         assert.equal(json.resumo.links_disponiveis, files.filter(file => file.url).length);
         console.log('PASS Menu da exportação completa baixa JSON válido com detalhes, itens e links dos arquivos');
+
+        await context.route('https://pncp.gov.br/**/contratos/2021/30/historico/quantidade', route =>
+          route.fulfill({ json: 1, headers: { 'Access-Control-Allow-Origin': '*' } })
+        );
+        await page.goto(`http://127.0.0.1:${app.server.address().port}/pncp-diagnostic.html`);
+        const output = page.locator('#diagnostic-output'),
+          readEvidence = async () => JSON.parse(await output.textContent()),
+          saveEvidence = async () => {
+            const [download] = await Promise.all([
+              page.waitForEvent('download'),
+              page.locator('#diagnostic-save').click()
+            ]);
+            return JSON.parse(await readFile(await download.path(), 'utf8'));
+          };
+        await page.locator('#diagnostic-run').click();
+        await page.getByText('Verificação concluída.').waitFor({ timeout: 60000 });
+        const completed = await readEvidence(),
+          history = completed.samples.find(sample => sample.name === 'contrato / historico'),
+          filters = completed.samples.find(sample => sample.name === 'Filtros');
+        assert.equal(history.ok, true);
+        assert.equal(history.total, null);
+        assert.equal(filters.ok, true);
+        assert.equal(Object.hasOwn(filters, 'total'), false);
+        assert.deepEqual(await saveEvidence(), completed);
+
+        await page.evaluate(() => {
+          window.fetch = (_url, { signal }) =>
+            new Promise((_resolve, reject) => {
+              signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+            });
+        });
+        await page.locator('#diagnostic-run').click();
+        const started = await readEvidence();
+        assert.equal(await page.locator('#diagnostic-status').textContent(), 'Verificando acesso ao PNCP…');
+        assert.deepEqual(started.samples, []);
+        assert.equal(Object.hasOwn(started, 'window_fetch'), false);
+        await page.locator('#diagnostic-cancel').click();
+        await page.getByText('Verificação cancelada.').waitFor();
+        assert.deepEqual(await readEvidence(), started);
+        assert.deepEqual(await saveEvidence(), started);
+        console.log('PASS Diagnóstico preserva total desconhecido e salva apenas a evidência da execução atual');
       }
     } catch (error) {
       await diagnoseBrowserFailure(error);

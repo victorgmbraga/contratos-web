@@ -2518,6 +2518,47 @@ test('FILTERS-UI-08: falha de reconciliação bloqueia aplicar e permite tentar 
   assert.deepEqual(ui.draft().pncp_filters.amparos_legais, ['19']);
 });
 
+for (const action of ['recuperar as opções', 'remover o filtro']) {
+  test(`FILTERS-UI-08B: lista vazia preserva amparos e bloqueia aplicar até ${action}`, async () => {
+    let empty = true;
+    const ui = await interfaceFixture({
+      domainHandler: (payload, options, core) =>
+        empty && payload.field === 'amparos_legais' && payload.normatives?.includes('1')
+          ? { filters: { amparos_legais: [] } }
+          : core.domains(payload.type, payload.normatives, options.signal, null, payload.field)
+    });
+    await ui.nodes.get('filters-button').fire('click');
+    await ui.editFilter('amparos_legais', ['19', '98']);
+    await ui.editFilter('normativos_base', ['1']);
+    const apply = ui.nodes.get('apply-filters'),
+      chips = ui.nodes.get('filter-selected-amparos_legais'),
+      before = ui.requests.length;
+    assert.deepEqual(ui.draft().pncp_filters.amparos_legais, ['19', '98']);
+    assert.equal(chips.children.length, 2);
+    assert.equal(apply.disabled, true);
+    await apply.fire('click');
+    assert.equal(ui.requests.length, before);
+    if (action === 'recuperar as opções') {
+      empty = false;
+      await ui.nodes.get('filter-error-amparos_legais').children.at(-1).fire('click');
+      assert.equal(ui.field('amparos_legais').disabled, false);
+      assert.deepEqual(ui.draft().pncp_filters.amparos_legais, ['19']);
+    } else {
+      await chips.children[0].fire('click');
+      assert.equal(apply.disabled, true);
+      await chips.children[0].fire('click');
+      assert.equal(ui.draft().pncp_filters.amparos_legais, undefined);
+    }
+    assert.equal(apply.disabled, false);
+    await apply.fire('click');
+    assert.equal(ui.requests.length, before + 1);
+    assert.deepEqual(ui.requests.at(-1).pncp_filters, {
+      normativos_base: ['1'],
+      ...(action === 'recuperar as opções' ? { amparos_legais: ['19'] } : {})
+    });
+  });
+}
+
 test('FILTERS-UI-09: resposta tardia de amparos não altera um novo rascunho', async () => {
   let resolve;
   const ui = await interfaceFixture({
@@ -3017,11 +3058,11 @@ test('FILTERS-UI-18: campos com sugestões mantêm seleções independentes e pe
   assert.deepEqual(ui.draft().pncp_filters, {});
 });
 
-test('FILTERS-UI-19: falha de amparos sem seleção permite pesquisar só pelo normativo e recuperar as opções', async () => {
+test('FILTERS-UI-19: lista vazia de amparos sem seleção permite aplicar só o normativo e recuperar as opções', async () => {
   const ui = await interfaceFixture({
     domainHandler: (payload, options, core) =>
       payload.normatives?.length
-        ? Promise.reject(new Error('Indisponível'))
+        ? { filters: { amparos_legais: [] } }
         : core.domains(payload.type, payload.normatives, options.signal, null, payload.field)
   });
   await ui.nodes.get('filters-button').fire('click');

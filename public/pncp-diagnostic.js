@@ -84,6 +84,10 @@ $('diagnostic-run').addEventListener('click', async () => {
     direct_worker_requests: true,
     samples: []
   };
+  const status = $('diagnostic-status'),
+    output = $('diagnostic-output');
+  status.textContent = 'Verificando acesso ao PNCP…';
+  output.textContent = JSON.stringify(evidence, null, 2);
   const children = new Map();
   $('diagnostic-run').disabled = true;
   $('diagnostic-cancel').disabled = false;
@@ -118,9 +122,10 @@ $('diagnostic-run').addEventListener('click', async () => {
       if (!controller.signal.aborted && error.name !== 'AbortError')
         evidence.window_fetch = { error: error.name, message: error.message };
     }
+    output.textContent = JSON.stringify(evidence, null, 2);
     for (const sample of samples) {
       if (controller.signal.aborted) break;
-      $('diagnostic-status').textContent = 'Consultando: ' + sample.name;
+      status.textContent = 'Consultando: ' + sample.name;
       const payload =
         sample.method === 'contractChild' && children.has(sample.payload.resource)
           ? { ...sample.payload, sequence: children.get(sample.payload.resource) }
@@ -137,7 +142,7 @@ $('diagnostic-run').addEventListener('click', async () => {
           payload,
           ok: true,
           source: result.source,
-          total: result.total ?? result.total_items ?? result.files?.length,
+          total: Object.hasOwn(result, 'total') ? result.total : (result.total_items ?? result.files?.length),
           fields: result.fields?.length,
           upstream_requests: result.upstream_requests
         });
@@ -153,9 +158,9 @@ $('diagnostic-run').addEventListener('click', async () => {
           upstream_status: error.details?.upstream_status
         });
       }
-      $('diagnostic-output').textContent = JSON.stringify(evidence, null, 2);
+      output.textContent = JSON.stringify(evidence, null, 2);
     }
-    $('diagnostic-status').textContent = controller.signal.aborted
+    status.textContent = controller.signal.aborted
       ? 'Verificação cancelada.'
       : 'Verificação concluída. Falhas de transporte não identificam automaticamente CORS ou indisponibilidade.';
   } finally {

@@ -246,7 +246,8 @@ export function createFiltersPanel({
       const domains = await getDomains(controller.signal, 'amparos_legais');
       if (!session.current('legal', seq) || draft !== state.draft) return;
       const options = domains.filters.amparos_legais;
-      if (!Array.isArray(options)) throw new Error('O PNCP não forneceu os amparos deste normativo.');
+      if (!Array.isArray(options) || !options.length)
+        throw new Error('O PNCP não forneceu os amparos deste normativo.');
       const ids = new Set(options.map(o => o.id)),
         before = draft.pncp_filters.amparos_legais || [];
       const valid = before.filter(id => ids.has(id));
