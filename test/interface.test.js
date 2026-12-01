@@ -3800,6 +3800,50 @@ test('CONTRACTS-UI-07: emenda parlamentar booleana carrega os detalhes e exibe N
   }
 });
 
+test('O histórico permite investigar além da última página cheia e conserva eventos se a consulta falhar', async () => {
+  for (const extra of [0, 1]) {
+    let fail = true;
+    const ui = await interfaceFixture({
+      itemFetcher: (url, init) => {
+        const u = new URL(url);
+        if (u.pathname.endsWith('/contratos/2026/1/historico/quantidade')) return Response.json(10);
+        if (!u.pathname.endsWith('/contratos/2026/1/historico')) return demoFetch(url, init);
+        const page = Number(u.searchParams.get('pagina'));
+        if (page === 2 && fail) return new Response(null, { status: 500 });
+        return Response.json(
+          Array.from({ length: page === 1 ? 10 : extra }, (_, i) => ({ tipoLogManutencaoNome: `Evento ${i + 1}` }))
+        );
+      }
+    });
+    await ui.openDocument(project(demoContracts[0]));
+    const tab = ui.nodes.get('detail-tab-historico'),
+      panel = ui.nodes.get('detail-panel-historico'),
+      [, toolbar, list, status, pager] = panel.children,
+      [retry] = toolbar.children;
+    await tab.fire('click');
+    assert.equal(tab.textContent, 'Histórico (10)');
+    assert.equal(pager.hidden, false);
+    assert.equal(paginationButton(pager, 'next').disabled, false);
+    await paginationButton(pager, 'next').fire('click');
+    assert.equal(list.children.length, 10);
+    assert.match(status.textContent, /HTTP 500/);
+    assert.equal(retry.hidden, false);
+    fail = false;
+    await retry.fire('click');
+    assert.equal(ui.relatedRequests.at(-1).pagination_mode, 'until_empty');
+    if (extra) {
+      assert.equal(list.children.length, 1);
+      assert.equal(tab.textContent, 'Histórico (?)');
+      assert.equal(pager.children[1].textContent, 'Página 2');
+    } else {
+      assert.equal(list.children.length, 10);
+      assert.equal(tab.textContent, 'Histórico (10)');
+      assert.equal(paginationButton(pager, 'next').disabled, true);
+      assert.match(status.textContent, /Nenhum evento após esta página/);
+    }
+  }
+});
+
 test('CONTRACTS-UI-08: histórico com total desconhecido preserva navegação manual e para somente na página vazia', async () => {
   let counts = 0;
   const ui = await interfaceFixture({

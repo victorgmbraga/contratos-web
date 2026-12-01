@@ -531,6 +531,10 @@ export class QueryService {
     const op = operation(this.config, signal, requestId, 'foreground', budget);
     try {
       const result = await this.client.documentRelatedPage(document, resource, page, size, op, paginationMode);
+      const hasMore =
+        result.has_more ??
+        (page < result.total_pages ||
+          (document.type === 'contrato' && resource === 'historico' && result.data.length === size));
       return {
         api_version: '2.0',
         request_id: op.id,
@@ -540,8 +544,8 @@ export class QueryService {
         ...result,
         page,
         size,
-        has_more: result.has_more ?? page < result.total_pages,
-        complete: result.complete ?? page === result.total_pages,
+        has_more: hasMore,
+        complete: !hasMore,
         snapshot_guaranteed: false,
         queried_at: new Date().toISOString(),
         upstream_requests: op.requests

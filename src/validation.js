@@ -1,6 +1,5 @@
-import { isCnpj } from './cnpj.js';
 import { assert, checkKeys } from './errors.js';
-import { isPlainObject, scalarText } from './adapter.js';
+import { isPlainObject, scalarText, validDocumentIdentity } from './adapter.js';
 import { filterCapabilities, reserved, documentStatuses, documentOrders, MAX_QUERY_TEXT } from './schema.js';
 
 export function validateDocumentType(type) {
@@ -53,20 +52,7 @@ export function validateSuggest(type, field, text, size, config) {
 export function validateDocument(document, allowed = ['edital', 'ata', 'contrato']) {
   const type = allowed.length === 1 && allowed[0] === 'edital' ? (document?.type ?? 'edital') : document?.type;
   assert(
-    isPlainObject(document) &&
-      typeof type === 'string' &&
-      allowed.includes(type) &&
-      typeof document.cnpj === 'string' &&
-      isCnpj(document.cnpj) &&
-      typeof document.ano === 'string' &&
-      /^\d{4}$/.test(document.ano),
-    'INVALID_DOCUMENT_IDENTITY',
-    'Identificadores do documento inválidos.'
-  );
-  const positive = value =>
-    typeof value === 'string' && value.length <= 256 && /^\d+$/.test(value) && BigInt(value) > 0n;
-  assert(
-    positive(document.sequencial) && (type !== 'ata' || positive(document.sequencial_compra)),
+    isPlainObject(document) && allowed.includes(type) && validDocumentIdentity(document, type),
     'INVALID_DOCUMENT_IDENTITY',
     'Identificadores do documento inválidos.'
   );

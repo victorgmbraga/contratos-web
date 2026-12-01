@@ -73,6 +73,21 @@ export function projectRelated(resource, record, purchase) {
     controlIdentity = controlDocument(control),
     entity = record.orgaoEntidade,
     unit = record.unidadeOrgao ?? record.unidade;
+  if (!ata && purchase.type !== 'ata') {
+    const purchaseControl = text(record, 'numeroControlePncpCompra');
+    if (purchaseControl !== null) {
+      const origin = controlDocument(purchaseControl);
+      assert(
+        origin?.type === 'edital' &&
+          origin.cnpj === purchase.cnpj &&
+          origin.ano === purchase.ano &&
+          origin.sequencial === unpad(purchase.sequencial),
+        'INVALID_UPSTREAM',
+        'O PNCP retornou um contrato de outra contratação ou com origem inválida.',
+        502
+      );
+    }
+  }
   assert(entity == null || isPlainObject(entity), 'INVALID_UPSTREAM', 'Órgão do registro inválido.', 502);
   assert(unit == null || isPlainObject(unit), 'INVALID_UPSTREAM', 'Unidade do registro inválida.', 502);
   const entityCnpj = text(entity || {}, 'cnpj'),

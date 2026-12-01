@@ -179,6 +179,19 @@ test('BROWSER-04: UTF-8 dividido em bytes preserva acentos e números maiores qu
   }
 });
 
+test('Respostas JSON com UTF-8 inválido são rejeitadas sem alterar os dados', async () => {
+  const body = new TextEncoder().encode('{"items":[{"document_type":"edital","title":"_"}],"total":1}');
+  body[body.indexOf(95)] = 0xff;
+  const runtime = createRuntime(settings(), {
+    fetcher: async () => new Response(body, { headers: { 'Content-Type': 'application/json' } })
+  });
+  try {
+    await assert.rejects(runtime.run('1', 'execute', { query: {} }), { code: 'INVALID_UPSTREAM' });
+  } finally {
+    await runtime.close();
+  }
+});
+
 test('BROWSER-05: HTTP 204/404 preserva vazio apenas nos recursos permitidos', async () => {
   const runtime = createRuntime(settings(), { fetcher: async () => new Response(null, { status: 404 }) });
   try {

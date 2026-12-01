@@ -2,6 +2,7 @@ import { createPagination } from './pagination.js';
 import { renderItemResults } from './item-results.js';
 import { money, date, time, fmtInt, quantity, formatCnpj, formatCpfCnpj } from './format.js';
 import { detailDocumentPath, writeDetailUrl } from '../src/browser/detail-url.js';
+import { safeLink, validDocumentIdentity } from '../src/adapter.js';
 import { queryableItemNumber } from '../src/validation.js';
 import {
   controlDocument,
@@ -118,17 +119,13 @@ export function createDetailsPanel({
   }
 
   function safeAnchor(label, value) {
-    try {
-      const url = new URL(value);
-      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
-      const link = el('a', label);
-      link.href = url.href;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      return link;
-    } catch {
-      return null;
-    }
+    const href = safeLink(value);
+    if (!href) return null;
+    const link = el('a', label);
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
   }
   function detailScheduler() {
     let active = 0;
@@ -175,10 +172,9 @@ export function createDetailsPanel({
       });
   }
   function detailIdentity(doc) {
-    const d =
-      doc._document || (doc.tipo_documento === 'edital' && doc._purchase ? { type: 'edital', ...doc._purchase } : null);
-    if (!d) return null;
-    return d;
+    return (
+      doc._document || (doc.tipo_documento === 'edital' && doc._purchase ? { type: 'edital', ...doc._purchase } : null)
+    );
   }
   function internalControlAnchor(label, document) {
     const button = el('button', label, 'text-button');
@@ -191,7 +187,7 @@ export function createDetailsPanel({
   }
   function relatedAtaAnchor(record) {
     const identity = controlDocument(record.numero_controle_pncp);
-    if (identity?.type !== 'ata') return null;
+    if (identity?.type !== 'ata' || !validDocumentIdentity(identity)) return null;
     const link = el('a', 'Abrir Ata');
     link.href = writeDetailUrl(window.location.href, { document: identity, tab: 'detalhes' });
     link.addEventListener('click', event => {
@@ -307,6 +303,7 @@ export function createDetailsPanel({
       list = el('div', undefined, 'related-list');
     retry.type = 'button';
     retry.hidden = true;
+    heading.tabIndex = -1;
     toolbar.append(retry);
     const pagination = createPagination({
         document,
@@ -314,6 +311,7 @@ export function createDetailsPanel({
         label: `Paginação de ${title}`,
         subject: title,
         hideSinglePage: true,
+        focusFallback: heading,
         onPageChange: load
       }),
       pager = pagination.element;
@@ -323,6 +321,7 @@ export function createDetailsPanel({
     let loaded = false,
       page = 1,
       retryPage = 1,
+      probePage = 0,
       untilEmpty = false,
       controller = null,
       cardsController = null,
@@ -358,14 +357,21 @@ export function createDetailsPanel({
               resource,
               page: target,
               size: DETAIL_PAGE_SIZE,
-              ...(untilEmpty ? { pagination_mode: 'until_empty' } : {})
+              ...(untilEmpty || target === probePage ? { pagination_mode: 'until_empty' } : {})
             },
             { signal: requestSignal }
           );
         }, requestSignal);
         if (!current()) return;
+        if (target === probePage && !result.data.length) {
+          probePage = 0;
+          setLoadStatus(status, 'Nenhum evento após esta página.');
+          pagination.render({ hasMore: false });
+          return;
+        }
         loaded = true;
         page = result.page;
+        probePage = result.has_more && page === result.total_pages ? page + 1 : 0;
         untilEmpty ||= result.pagination_mode === 'until_empty';
         // Os cartões continuam disponíveis até outra página ser confirmada.
         cardsController?.abort();

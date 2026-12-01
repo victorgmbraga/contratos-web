@@ -219,11 +219,9 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
         'Limite de registros da listagem excedido.',
         422
       );
-      if (result.pagination_mode === 'until_empty') mode = 'until_empty';
-      if (!result.has_more) {
-        if (!probeHistory || result.data.length < RELATED_PAGE_SIZE) return records;
+      if (!result.has_more) return records;
+      if (probeHistory && (result.pagination_mode === 'until_empty' || page === result.total_pages))
         mode = 'until_empty';
-      }
     }
     throw new AppError('DETAIL_ITEM_LIMIT', 'Limite de páginas da listagem excedido.', 422);
   }

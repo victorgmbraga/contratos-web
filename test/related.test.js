@@ -80,6 +80,19 @@ test('RELATED-08: listas vinculadas expõem órgão e unidade para unificação 
     ['01234567000189', 'Órgão X', '0001', 'Unidade X']
   );
 });
+test('A lista de contratos confere a contratação de origem quando o PNCP a informa', async () => {
+  for (const [control, accepted] of [
+    ['00000000000000-1-000001/2026', true],
+    ['00000000000000-1-000002/2026', false],
+    ['00000000000000-2-000001/2026', false],
+    ['inválido', false]
+  ]) {
+    const f = fixture(() => Response.json({ data: [{ numeroControlePncpCompra: control }], totalRegistros: 1 }));
+    const listing = f.service.related(purchase, 'contratos', 1, 10);
+    if (accepted) assert.equal((await listing).total, 1);
+    else await assert.rejects(listing, { code: 'INVALID_UPSTREAM' });
+  }
+});
 
 test('RELATED-03: zero, HTTP 204 e HTTP 404 de contratos geram listas vazias; outras falhas permanecem erros', async () => {
   for (const resource of ['arquivos', 'atas', 'contratos', 'historico']) {
@@ -222,6 +235,7 @@ test('Listagens vinculadas rejeitam controles divergentes dos identificadores de
     ['atas', { ...ata, numeroControlePNCP: '01234567000189-1-000001/2025-000010', sequencialAta: null }],
     ['atas', { ...ata, numeroControlePNCP: '00000000000000-2-000010/2025' }],
     ['contratos', { ...contrato, sequencialContrato: 8 }],
+    ['contratos', { ...contrato, numeroControlePNCP: `01234567000189-2-${'7'.repeat(257)}/2025` }],
     ['contratos', { ...contrato, anoContrato: 2026 }],
     ['contratos', { ...contrato, orgaoEntidade: { cnpj: '00000000000000' } }]
   ]) {

@@ -181,8 +181,15 @@ export class PncpClient {
   async readBody(response, op, signal = op.signal) {
     const reader = response.body?.getReader();
     if (!reader) return '';
-    const decoder = new TextDecoder(),
+    const decoder = new TextDecoder('utf-8', { fatal: true }),
       chunks = [];
+    const decode = (value, stream) => {
+      try {
+        return decoder.decode(value, { stream });
+      } catch {
+        fail('INVALID_UPSTREAM', 'PNCP retornou JSON inválido.', 502);
+      }
+    };
     const abort = () => {
       reader.cancel(signal.reason).catch(() => {});
     };
@@ -203,9 +210,9 @@ export class PncpClient {
           'Limite de volume da operação excedido. Delimite a pesquisa.',
           422
         );
-        chunks.push(decoder.decode(value, { stream: true }));
+        chunks.push(decode(value, true));
       }
-      chunks.push(decoder.decode());
+      chunks.push(decode(undefined, false));
       return chunks.join('');
     } catch (error) {
       await reader.cancel().catch(() => {});

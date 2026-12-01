@@ -9,6 +9,13 @@ export async function uiDemoFetch(url, init) {
         categoriaLogManutencaoNome: 'Contrato'
       }))
     );
+  if (u.pathname.endsWith('/contratos/2026/3/historico/quantidade')) return Response.json(10);
+  if (u.pathname.endsWith('/contratos/2026/3/historico'))
+    return Response.json(
+      Array.from({ length: u.searchParams.get('pagina') === '1' ? 10 : 0 }, (_, i) => ({
+        tipoLogManutencaoNome: `Evento ${i + 1}`
+      }))
+    );
   if (u.searchParams.get('q') === 'benchmark-ui') {
     const size = Number(u.searchParams.get('tam_pagina')),
       page = Number(u.searchParams.get('pagina'));

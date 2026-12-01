@@ -2,7 +2,7 @@
 // PNCP: o PNCP só sugere a partir de três caracteres, e estes filtros usam o código IBGE.
 // A relação é um asset com hash (cache longo e Service Worker), baixada só quando um filtro de
 // município é usado; a busca local fica em municipality-search.js.
-import * as municipalitySearch from './municipality-search.js';
+import { parseMunicipalityCatalog, searchMunicipalities } from './municipality-search.js';
 
 /** Filtros cujo identificador é o código IBGE do município. */
 export const MUNICIPALITY_FIELDS = ['municipios', 'municipios_fornecedor'];
@@ -12,23 +12,20 @@ export const MUNICIPALITY_FIELDS = ['municipios', 'municipios_fornecedor'];
 /**
  * Carrega a relação uma única vez por página; uma falha permite tentar de novo.
  * @param {() => Promise<unknown>} loadData
- * @param {() => Promise<typeof import('./municipality-search.js')>} [loadSearch]
  */
-export function createMunicipalityCatalog(loadData, loadSearch = async () => municipalitySearch) {
+export function createMunicipalityCatalog(loadData) {
   /** @type {Promise<Municipality[]> | null} */
   let pending = null;
   /** @type {Map<string, Municipality> | null} */
   let byId = null;
   /** @type {Municipality[] | null} */
   let list = null;
-  /** @type {typeof import('./municipality-search.js') | null} */
-  let engine = null;
   return {
     load() {
-      pending ??= Promise.all([Promise.resolve().then(loadData), loadSearch()])
-        .then(([data, module]) => {
-          const items = module.parseMunicipalityCatalog(data);
-          engine = module;
+      pending ??= Promise.resolve()
+        .then(loadData)
+        .then(data => {
+          const items = parseMunicipalityCatalog(data);
           list = items;
           byId = new Map(items.map(item => [item.id, item]));
           return items;
@@ -53,8 +50,7 @@ export function createMunicipalityCatalog(loadData, loadSearch = async () => mun
      * @param {{ ufs?: string[], limit?: number }} [options]
      */
     search(query, options) {
-      if (!engine || !list) return { total: 0, items: [] };
-      return engine.searchMunicipalities(list, query, options);
+      return list ? searchMunicipalities(list, query, options) : { total: 0, items: [] };
     }
   };
 }

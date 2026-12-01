@@ -14,7 +14,7 @@ export function paginationPages(page, lastPage, limit = 5) {
 }
 
 /**
- * @param {{document: Document, element?: HTMLElement, className?: string, label?: string, subject?: string, icons?: Record<string, string>, hideSinglePage?: boolean, legacyClasses?: boolean, onPageChange?: (page: number) => any}} options
+ * @param {{document: Document, element?: HTMLElement, className?: string, label?: string, subject?: string, icons?: Record<string, string>, hideSinglePage?: boolean, legacyClasses?: boolean, focusFallback?: HTMLElement, onPageChange?: (page: number) => any}} options
  */
 export function createPagination({
   document,
@@ -25,6 +25,7 @@ export function createPagination({
   icons = paginationIcons,
   hideSinglePage = false,
   legacyClasses = false,
+  focusFallback,
   onPageChange
 }) {
   element.className = [element.className, 'pagination', className].filter(Boolean).join(' ');
@@ -37,10 +38,10 @@ export function createPagination({
   function render(patch = {}) {
     const focused = controls.find(control => control.button === document.activeElement)?.action;
     if (focused !== undefined) focusAction = focused;
-    state = { ...state, ...patch };
+    state = { ...state, hasMore: patch.lastPage === undefined && state.hasMore, ...patch };
     const { page, lastPage, busy, hasMore } = state,
       known = lastPage !== null;
-    element.hidden = hideSinglePage && known && lastPage <= 1;
+    element.hidden = hideSinglePage && known && lastPage <= 1 && !hasMore;
     element.setAttribute('aria-busy', String(busy));
     element.dataset.totalKnown = String(known);
     element.dataset.longPages = String(String(lastPage ?? page).length > 3);
@@ -84,17 +85,22 @@ export function createPagination({
       current.textContent = `Página ${page}`;
       element.append(current);
     }
-    element.append(add('next', `Próxima página${suffix}`, page + 1, known ? page >= lastPage : !hasMore, icons.next));
+    element.append(
+      add('next', `Próxima página${suffix}`, page + 1, (!known || page >= lastPage) && !hasMore, icons.next)
+    );
     if (known) element.append(add('last', `Última página${suffix}`, lastPage, page >= lastPage, icons.last));
     if (!busy && focusAction !== null) {
       if (focused !== undefined || document.activeElement === document.body) {
         const available = ({ button }) =>
           !button.disabled && (!button.getClientRects || button.getClientRects().length > 0);
-        (
-          controls.find(control => control.action === focusAction && available(control)) ||
-          controls.find(control => control.button.getAttribute('aria-current') === 'page' && available(control)) ||
-          controls.find(available)
-        )?.button.focus({ preventScroll: true });
+        const target = element.hidden
+          ? focusFallback
+          : (
+              controls.find(control => control.action === focusAction && available(control)) ||
+              controls.find(control => control.button.getAttribute('aria-current') === 'page' && available(control)) ||
+              controls.find(available)
+            )?.button;
+        target?.focus({ preventScroll: true });
       }
       focusAction = null;
     }

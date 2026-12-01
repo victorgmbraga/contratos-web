@@ -82,6 +82,20 @@ test('DOCUMENTS-02: a ata conserva sequenciais distintos e nunca deriva identifi
   for (const name of ['orgao_cnpj', 'ano', 'numero_sequencial', 'numero_sequencial_compra_ata'])
     assert.equal(documentIdentity({ ...raw, [name]: null }), null);
   assert.equal(documentIdentity({ ...raw, numero_sequencial_compra_ata: '0' }), null);
+  for (const field of ['numero_sequencial', 'numero_sequencial_compra_ata']) {
+    const oversized = { ...raw, [field]: '1'.repeat(257) };
+    assert.throws(() => documentIdentity(oversized), { code: 'INVALID_UPSTREAM' });
+    assert.equal(documentIdentity({ ...oversized, numero_controle_pncp: null, item_url: null }), null);
+  }
+  for (const numero_controle_pncp of [
+    `01234567000189-1-${'1'.repeat(257)}/2025-000009`,
+    `01234567000189-1-000057/2025-${'1'.repeat(257)}`
+  ]) {
+    assert.equal(controlLink(numero_controle_pncp), null);
+    assert.throws(() => documentIdentity({ ...raw, numero_controle_pncp, item_url: null }), {
+      code: 'INVALID_UPSTREAM'
+    });
+  }
   assert.deepEqual(documentIdentity({ ...raw, ano: '2026' }), ata);
   assert.deepEqual(documentIdentity({ ...raw, ano: '2026', item_url: null }), ata);
   for (const item_url of [

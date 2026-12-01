@@ -123,23 +123,29 @@ export function identity(raw) {
   const id = scalarText(raw.id);
   return type && (control || id) ? `${type}:${control || id}` : null;
 }
+const unpadSequence = value => value.replace(/^0+(?=\d)/, '');
 export function controlDocument(control) {
   const match = scalarText(control)?.match(/^([A-Z0-9]{12}\d{2})-([12])-(\d+)\/(\d{4})(?:-(\d+))?$/);
-  if (!match || BigInt(match[3]) === 0n) return null;
+  if (!match) return null;
   const [, cnpj, kind, sequence, ano, ataSequence] = match;
-  const sequencial = BigInt(sequence).toString();
+  const sequencial = unpadSequence(sequence);
+  if (sequencial === '0') return null;
   if (ataSequence) {
-    if (kind !== '1' || BigInt(ataSequence) === 0n) return null;
-    return { type: 'ata', cnpj, ano, sequencial: BigInt(ataSequence).toString(), sequencial_compra: sequencial };
+    const ata = unpadSequence(ataSequence);
+    if (kind !== '1' || ata === '0') return null;
+    return { type: 'ata', cnpj, ano, sequencial: ata, sequencial_compra: sequencial };
   }
   return { type: kind === '2' ? 'contrato' : 'edital', cnpj, ano, sequencial };
 }
 const portalPath = type => (type === 'ata' ? 'atas' : type === 'contrato' ? 'contratos' : 'editais');
-const positive = value => /^0*[1-9]\d*$/.test(value || '');
-const year = value => /^\d{4}$/.test(value || '');
-const differsSequence = (value, expected) => positive(value) && BigInt(value).toString() !== expected;
+const positive = value => typeof value === 'string' && value.length <= 256 && /^0*[1-9]\d*$/.test(value);
+const year = value => typeof value === 'string' && /^\d{4}$/.test(value);
+const differsSequence = (value, expected) => {
+  const sequence = value?.replace(/^0+/, '');
+  return /^\d+$/.test(sequence || '') && sequence !== expected;
+};
 export function documentPortalLink({ type, cnpj, ano, sequencial, sequencial_compra = null }) {
-  return `https://pncp.gov.br/app/${portalPath(type)}/${cnpj}/${ano}/${type === 'ata' ? `${BigInt(sequencial_compra)}/` : ''}${BigInt(sequencial)}`;
+  return `https://pncp.gov.br/app/${portalPath(type)}/${cnpj}/${ano}/${type === 'ata' ? `${unpadSequence(sequencial_compra)}/` : ''}${unpadSequence(sequencial)}`;
 }
 export function validDocumentIdentity(document, type = document.type) {
   const { cnpj, ano, sequencial, sequencial_compra } = document;

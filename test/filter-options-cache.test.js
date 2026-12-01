@@ -338,6 +338,21 @@ const largeOptions = () => ({
   partial_domains: ['orgaos']
 });
 
+test('Encerrar durante a migração de opções antigas preserva a entrada vigente', async () => {
+  const first = fixture();
+  await first.cache.get({ type: 'edital' });
+  const [key, text] = [...first.storage.data.entries()][0];
+  const legacy = JSON.stringify({ ...JSON.parse(text), value: largeOptions() });
+  first.storage.setItem(key, legacy);
+  const { cache, calls } = fixture({ storage: first.storage });
+  const reading = cache.get({ type: 'edital' });
+  await Promise.resolve();
+  cache.close();
+  await assert.rejects(reading, { name: 'AbortError' });
+  assert.equal(first.storage.getItem(key), legacy);
+  assert.equal(calls.length, 0);
+});
+
 test('OPTIONS-11: listas grandes comprimidas preservam todas as opções e são reutilizadas após reinicialização', async () => {
   const storage = memoryStorage(),
     value = largeOptions(),

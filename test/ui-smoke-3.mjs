@@ -93,6 +93,16 @@ try {
   check(
     'Histórico de contrato com contagem divergente exibe total desconhecido e permite avançar até uma página vazia'
   );
+  await page.locator('.results-row').filter({ hasText: 'Contrato de demonstração nº 3/2026' }).click();
+  await page.locator('#detail-tab-historico').click();
+  await historyNext.waitFor({ state: 'visible' });
+  await historyNext.press('Enter');
+  await historyNext.waitFor({ state: 'hidden' });
+  assert.equal(await unknownHistory.locator('.related-card').count(), 10);
+  assert.equal(await page.locator('#detail-tab-historico').innerText(), 'Histórico (10)');
+  assert.equal(await unknownHistory.locator('h3').evaluate(node => node === document.activeElement), true);
+  await page.locator('#details-dialog .close-dialog').click();
+  check('Conferir a última página cheia preserva os eventos, a contagem e o foco no histórico');
   await openAllFilters(page);
   await selectFilterOptions('tipos_contrato', '1');
   await filter('possui_nfe').selectOption('true');

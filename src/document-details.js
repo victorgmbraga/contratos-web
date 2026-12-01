@@ -37,7 +37,7 @@ export function nativeDocumentPath(document, base) {
 export { controlDocument };
 export function controlLink(control) {
   const document = controlDocument(control);
-  return document && documentPortalLink(document);
+  return document && validDocumentIdentity(document) ? documentPortalLink(document) : null;
 }
 const field = (path, title, type = 'text', required = false) => ({ path, title, type, required });
 const indexedDefinitions = [
@@ -618,6 +618,7 @@ export function recordFields(kind, record) {
     const document = type === 'purchase' ? controlDocument(value) : null;
     const canLinkToOrigin =
       document &&
+      validDocumentIdentity(document) &&
       document.type === (path === 'numeroControlePncpAta' ? 'ata' : 'edital') &&
       (ata?.type !== 'ata' ||
         (document.cnpj === ata.cnpj && document.ano === ata.ano && document.sequencial === ata.sequencial_compra));

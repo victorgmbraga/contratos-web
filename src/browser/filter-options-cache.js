@@ -312,6 +312,7 @@ export function createFilterOptionsCache(
       memory.set(key, normalized);
       return value;
     } catch {
+      controller.signal.throwIfAborted();
       discard(key);
       return null;
     }
