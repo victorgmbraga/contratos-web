@@ -97,8 +97,15 @@ test('PNCP-REAL-02: detalhes reais preservam controle, objeto e campos booleanos
     assert.equal(detail.document_type, document.type);
     assert.equal(detail.fields.find(field => field.field === 'numeroControlePNCP').value, control);
     assert(detail.objeto.startsWith(object));
-    if (document.type === 'ata')
+    if (document.type === 'ata') {
       assert.equal(detail.fields.find(field => field.field === 'numeroAtaRegistroPreco').value, '00013');
+      assert.deepEqual(detail.fields.find(field => field.field === 'numeroControlePncpCompra').document, {
+        type: 'edital',
+        cnpj: document.cnpj,
+        ano: document.ano,
+        sequencial: document.sequencial_compra
+      });
+    }
     if (document.type === 'contrato') {
       assert.equal(detail.fields.find(field => field.field === 'emendaParlamentar').value, false);
       assert.equal(detail.fields.find(field => field.field === 'valorGlobal').value, '51300.0000');

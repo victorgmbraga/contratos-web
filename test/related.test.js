@@ -5,7 +5,8 @@ import { QueryService } from '../src/query-core.js';
 import { demoFetch, demoRelated } from './demo-fixtures.js';
 import { config } from './helpers.js';
 
-const purchase = { cnpj: '00000000000000', ano: '2026', sequencial: '1' };
+const purchase = { cnpj: '00000000000000', ano: '2026', sequencial: '1' },
+  purchase2025 = { ...purchase, ano: '2025' };
 function fixture(handler = demoFetch) {
   const requests = [],
     cfg = config();
@@ -173,12 +174,33 @@ test('RELATED-07: número de controle real de ata usa o ano da compra e preserva
       numeroPagina: 2
     })
   );
-  const result = await f.service.related(purchase, 'atas', 2, 10);
+  const result = await f.service.related(purchase2025, 'atas', 2, 10);
+  assert.equal(f.requests[0].pathname, '/api/pncp/v1/orgaos/00000000000000/compras/2025/1/atas');
   assert.equal(result.data.length, 1);
   assert.equal(result.has_more, false);
   assert.equal(result.data[0].ano, '2026');
   assert.equal(result.data[0].url, 'https://pncp.gov.br/app/atas/00000000000000/2025/1/10');
   assert.equal(result.pagination_source, 'pncp');
+});
+
+test('Ata listada sem número de controle válido preserva o ano da ata e fica sem link', async () => {
+  const f = fixture(() =>
+    Response.json({
+      data: [
+        { anoAta: 2026, sequencialAta: 10 },
+        { anoAta: 2026, sequencialAta: 11, numeroControlePNCP: 'sem-identidade' }
+      ],
+      totalRegistros: 2
+    })
+  );
+  const { data } = await f.service.related(purchase2025, 'atas', 1, 10);
+  assert.deepEqual(
+    data.map(row => [row.ano, row.url]),
+    [
+      ['2026', null],
+      ['2026', null]
+    ]
+  );
 });
 
 test('Listagens vinculadas rejeitam controles divergentes dos identificadores de atas ou contratos', async () => {
@@ -195,6 +217,7 @@ test('Listagens vinculadas rejeitam controles divergentes dos identificadores de
     };
   for (const [resource, record] of [
     ['atas', { ...ata, sequencialAta: 11 }],
+    ['atas', { ...ata, numeroControlePNCP: '00000000000000-1-000001/2026-000010' }],
     ['atas', { ...ata, numeroControlePNCP: '00000000000000-1-000002/2025-000010' }],
     ['atas', { ...ata, numeroControlePNCP: '01234567000189-1-000001/2025-000010', sequencialAta: null }],
     ['atas', { ...ata, numeroControlePNCP: '00000000000000-2-000010/2025' }],
@@ -203,7 +226,10 @@ test('Listagens vinculadas rejeitam controles divergentes dos identificadores de
     ['contratos', { ...contrato, orgaoEntidade: { cnpj: '00000000000000' } }]
   ]) {
     const f = fixture(() => Response.json({ data: [record], totalRegistros: 1 }));
-    await assert.rejects(f.service.related(purchase, resource, 1, 10), { code: 'INVALID_UPSTREAM', status: 502 });
+    await assert.rejects(f.service.related(resource === 'atas' ? purchase2025 : purchase, resource, 1, 10), {
+      code: 'INVALID_UPSTREAM',
+      status: 502
+    });
   }
 });
 
@@ -221,7 +247,7 @@ test('RELATED-09: portalLink normaliza zeros à esquerda e relatedPage respeita 
       totalRegistros: 1
     })
   );
-  const res = await padded.service.related({ ...purchase, sequencial: '00001' }, 'atas', 1, 10);
+  const res = await padded.service.related({ ...purchase2025, sequencial: '00001' }, 'atas', 1, 10);
   assert.equal(res.data[0].url, 'https://pncp.gov.br/app/atas/00000000000000/2025/1/10');
 
   const cfg = config({ PNCP_MAX_DETAIL_ITEMS: 1 });

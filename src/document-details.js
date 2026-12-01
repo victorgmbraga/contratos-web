@@ -599,6 +599,7 @@ function nativeExtraFields(record, curated) {
 }
 export function recordFields(kind, record) {
   assert(isPlainObject(record), 'INVALID_UPSTREAM', 'Documento PNCP inválido.', 502);
+  const ata = kind === 'ata' ? controlDocument(record.numeroControlePNCP) : null;
   const fields = definitions[kind].flatMap(({ path, title, type, required }) => {
     let value = read(record, path);
     if (value == null && !required) return [];
@@ -614,6 +615,15 @@ export function recordFields(kind, record) {
       assert(value == null || scalarText(value) !== null, 'INVALID_UPSTREAM', `Campo ${path} inválido no PNCP.`, 502);
       value = scalarText(value);
     }
+    const document = type === 'purchase' ? controlDocument(value) : null;
+    const canLinkToOrigin =
+      document &&
+      (kind !== 'ata' ||
+        (document.type === 'edital' &&
+          (ata?.type !== 'ata' ||
+            (document.cnpj === ata.cnpj &&
+              document.ano === ata.ano &&
+              document.sequencial === ata.sequencial_compra))));
     return [
       {
         field: path,
@@ -624,10 +634,8 @@ export function recordFields(kind, record) {
           ? { url: controlLink(value) }
           : type === 'link'
             ? { url: safeLink(value) }
-            : type === 'purchase'
-              ? controlDocument(value)
-                ? { document: controlDocument(value) }
-                : {}
+            : canLinkToOrigin
+              ? { document }
               : {})
       }
     ];

@@ -648,6 +648,7 @@ test('DOCUMENTS-12: detalhes completos recusam identidade incorreta e aceitam an
   );
   const detail = await f.service.documentDetails(ata);
   assert.equal(detail.fields.find(x => x.field === 'anoAta').value, '2026');
+  assert(!detail.fields.some(x => x.field === 'numeroControlePncpCompra'));
   assert.match(f.requests[0].pathname, /compras\/2025\/57\/atas\/9$/);
 });
 
@@ -1093,4 +1094,28 @@ test('DETAIL-ORIGIN-01: Contratação de origem da ata identifica o edital para 
     field => field.field === 'numeroControlePncpCompra'
   );
   assert.equal(invalid.document, undefined, 'identidade inválida não navega');
+});
+
+test('A contratação de origem do detalhe nativo da ata precisa coincidir com a compra do controle da ata', async () => {
+  const purchase = { type: 'edital', cnpj: ata.cnpj, ano: ata.ano, sequencial: ata.sequencial_compra };
+  for (const [control, expected] of [
+    ['01234567000189-1-00000057/2025', purchase],
+    ['01234567000189-1-000058/2025', undefined],
+    ['01234567000189-1-000057/2026', undefined],
+    ['10221786000120-1-000057/2025', undefined],
+    ['01234567000189-2-000057/2025', undefined]
+  ]) {
+    const f = fixture(() =>
+      json({
+        numeroControlePNCP: '01234567000189-1-000057/2025-000009',
+        anoAta: 2026,
+        numeroControlePncpCompra: control
+      })
+    );
+    const { fields } = await f.service.documentDetails(ata);
+    const origin = fields.find(field => field.field === 'numeroControlePncpCompra');
+    assert.equal(origin.value, control);
+    assert.deepEqual(origin.document, expected, control);
+    assert.equal(origin.url, undefined);
+  }
 });

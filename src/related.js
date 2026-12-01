@@ -80,7 +80,7 @@ export function projectRelated(resource, record, purchase) {
   const identity = {
     type: ata ? 'ata' : 'contrato',
     cnpj: ata ? purchase.cnpj : entityCnpj,
-    ano: ata ? controlIdentity?.ano : year,
+    ano: ata ? purchase.ano : year,
     sequencial: unpad(text(record, ata ? 'sequencialAta' : 'sequencialContrato')),
     sequencial_compra: ata ? unpad(purchase.sequencial) : null
   };
@@ -105,6 +105,6 @@ export function projectRelated(resource, record, purchase) {
     ...(ata
       ? { data_cancelamento: text(record, 'dataCancelamento') }
       : { valor_global: decimalText(record.valorGlobal), fornecedor_nome: text(record, 'nomeRazaoSocialFornecedor') }),
-    url: validDocumentIdentity(identity) ? documentPortalLink(identity) : null
+    url: (!ata || controlIdentity) && validDocumentIdentity(identity) ? documentPortalLink(identity) : null
   };
 }
