@@ -48,7 +48,7 @@ O GitHub Pages não interpreta `_headers`. A CSP e a política de referrer do HT
 
 Em provedores como Cloudflare Pages, use comando de build `npm run build`, saída `dist-browser` e Node.js 24 para o build. Em Nginx, Apache ou outro servidor, sirva os mesmos arquivos com MIME correto.
 
-O build gera `_headers` com a política de segurança definida em [`vite.config.js`](../vite.config.js). O `sw.js` é registrado somente em HTTPS e mantém em cache apenas os assets com hash em `/assets/*`. HTML, configuração e chamadas ao PNCP continuam indo à rede. O nome do cache recebe um hash dos assets de cada build. A ativação conserva os caches do build atual e do build ativo imediatamente anterior, o que permite às abas abertas recuperar os assets antigos já armazenados.
+O build gera `_headers` com a política de segurança definida em [`vite.config.js`](../vite.config.js). O `sw.js` é registrado somente em HTTPS e mantém em cache apenas os assets com hash em `/assets/*`. HTML, configuração e chamadas ao PNCP continuam indo à rede. O nome do cache combina o escopo do Service Worker e o hash dos assets. Cada instalação conserva os caches do build atual e do imediatamente anterior, o que permite às abas abertas recuperar os assets antigos já armazenados enquanto outras instalações da mesma origem mantêm seus próprios caches.
 
 - Scripts e Worker da própria origem, mais o boot do tema embutido, autorizado pelo hash SHA-256 do seu conteúdo (calculado pelo build); conexões à própria origem e a `https://pncp.gov.br`.
 - `X-Content-Type-Options: nosniff` e `Referrer-Policy: no-referrer`.
