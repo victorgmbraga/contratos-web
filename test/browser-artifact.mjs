@@ -188,6 +188,27 @@ try {
         assert.deepEqual(await readEvidence(), started);
         assert.deepEqual(await saveEvidence(), started);
         console.log('PASS Diagnóstico preserva total desconhecido e salva apenas a evidência da execução atual');
+
+        await page.evaluate(() => {
+          document.body.dataset.probeCancelled = 'false';
+          const chunk = new Uint8Array(1024 * 1024);
+          window.fetch = async () =>
+            new Response(
+              new ReadableStream({
+                pull: stream => stream.enqueue(chunk),
+                cancel: () => {
+                  document.body.dataset.probeCancelled = 'true';
+                }
+              })
+            );
+        });
+        await page.locator('#diagnostic-run').click();
+        await page.getByText('Limite de 5 MiB.').waitFor();
+        assert.equal((await readEvidence()).window_fetch.status, 200);
+        await page.waitForFunction(() => document.body.dataset.probeCancelled === 'true');
+        await page.locator('#diagnostic-cancel').click();
+        await page.getByText('Verificação cancelada.').waitFor();
+        console.log('PASS Diagnóstico cancela a leitura de uma resposta acima do limite de bytes');
       }
     } catch (error) {
       await diagnoseBrowserFailure(error);

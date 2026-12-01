@@ -73,6 +73,30 @@ samples.push(
 /** @type {any} */ let evidence;
 /** @param {string} id @returns {any} */
 const $ = id => document.getElementById(id);
+const PROBE_MAX_BYTES = 5 * 1024 * 1024;
+
+async function probeReadableJson(response) {
+  if (!response.body) return false;
+  let bytes = 0;
+  const limited = response.body.pipeThrough(
+    new TransformStream({
+      transform(chunk, stream) {
+        bytes += chunk.byteLength;
+        if (bytes > PROBE_MAX_BYTES) stream.error();
+        else stream.enqueue(chunk);
+      }
+    })
+  );
+  try {
+    await new Response(limited).json();
+    return true;
+  } catch (error) {
+    if (bytes > PROBE_MAX_BYTES) throw new RangeError('Limite de 5 MiB.', { cause: error });
+    if (error instanceof SyntaxError) return false;
+    throw error;
+  }
+}
+
 $('diagnostic-run').addEventListener('click', async () => {
   const service = createWorkerService({ PNCP_MAX_RETRIES: 0, PNCP_READ_TIMEOUT_SECONDS: 15 });
   activeService = service;
@@ -106,21 +130,15 @@ $('diagnostic-run').addEventListener('click', async () => {
           headers: { Accept: 'application/json' }
         }
       );
-      const text = await response.text();
-      let readableJSON = false;
-      try {
-        JSON.parse(text);
-        readableJSON = true;
-      } catch {}
       evidence.window_fetch = {
         status: response.status,
         type: response.type,
-        readable_json: readableJSON,
         visible_headers: Object.fromEntries(response.headers)
       };
+      evidence.window_fetch.readable_json = await probeReadableJson(response);
     } catch (error) {
       if (!controller.signal.aborted && error.name !== 'AbortError')
-        evidence.window_fetch = { error: error.name, message: error.message };
+        evidence.window_fetch = { ...evidence.window_fetch, error: error.name, message: error.message };
     }
     output.textContent = JSON.stringify(evidence, null, 2);
     for (const sample of samples) {
