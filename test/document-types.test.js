@@ -1055,6 +1055,44 @@ test('DOCUMENTS-22: detalhes indexados preservam todos os campos não vazios, in
   assert(onlyId.some(field => field.field === 'situacao_id'));
 });
 
+test('DOCUMENTS-27: nome vazio em lista não oculta o identificador e createdAt não é exibido', () => {
+  const criteria = nome =>
+    indexedDocumentFields({
+      document_type: 'edital',
+      createdAt: '2026-12-01T15:39:40.615957',
+      criterio_julgamento_id: ['1'],
+      criterio_julgamento_nome: nome
+    }).map(({ title, value }) => [title, value]);
+  for (const empty of [[null], [''], [], null])
+    assert.deepEqual(criteria(empty), [['ID do critério de julgamento', '1']], JSON.stringify(empty));
+  assert.deepEqual(criteria(['Menor preço']), [['Critério de julgamento', 'Menor preço']]);
+});
+
+test('DOCUMENTS-28: prazos de propostas do edital nativo têm rótulo próprio e preservam o horário', () => {
+  const { fields } = projectDocument('edital', {
+    numeroControlePNCP: '01234567000189-1-000001/2026',
+    dataAberturaProposta: '2026-11-18T08:30:00',
+    dataEncerramentoProposta: '2026-12-08T13:30:00'
+  });
+  assert.deepEqual(
+    fields.filter(({ field }) => /Proposta$/.test(field)),
+    [
+      {
+        field: 'dataAberturaProposta',
+        title: 'Início do recebimento de propostas',
+        type: 'datetime',
+        value: '2026-11-18T08:30:00'
+      },
+      {
+        field: 'dataEncerramentoProposta',
+        title: 'Fim do recebimento de propostas',
+        type: 'datetime',
+        value: '2026-12-08T13:30:00'
+      }
+    ]
+  );
+});
+
 test('DOCUMENTS-21: limite de detalhes considera registros recebidos, inclusive antes do recorte local e sem total', async () => {
   const records = Array.from({ length: 11 }, () => ({})),
     settings = { PNCP_MAX_DETAIL_ITEMS: 10 };

@@ -1,6 +1,6 @@
 import { createPagination } from './pagination.js';
 import { renderItemResults } from './item-results.js';
-import { money, date, time, fmtInt, quantity, formatCnpj, formatCpfCnpj } from './format.js';
+import { money, date, time, brasiliaTime, fmtInt, quantity, formatCnpj, formatCpfCnpj } from './format.js';
 import { detailDocumentPath, writeDetailUrl } from '../src/browser/detail-url.js';
 import { safeLink, validDocumentIdentity } from '../src/adapter.js';
 import { queryableItemNumber } from '../src/validation.js';
@@ -239,6 +239,8 @@ export function createDetailsPanel({
     { keys: ['usuario_nome', 'usuarioNome'], title: 'Fonte' },
     ['link_processo_eletronico', 'linkProcessoEletronico']
   ];
+  // Prazos de propostas na busca indexada e na API nativa. A vigência indexada só tem horário em editais.
+  const proposalDeadline = /(?:_vigencia|propostas?)$/i;
   function prioritizeFields(kind, fields) {
     const highlighted = [];
     for (const entry of [...LEADING_FIELDS, ...(HIGHLIGHT_FIELDS[kind] || [])]) {
@@ -270,7 +272,7 @@ export function createDetailsPanel({
             : type === 'date'
               ? date(field.value)
               : type === 'datetime'
-                ? time(field.value)
+                ? (proposalDeadline.test(field.field) ? brasiliaTime : time)(field.value)
                 : type === 'boolean'
                   ? field.value
                     ? 'Sim'

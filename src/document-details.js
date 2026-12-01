@@ -42,9 +42,6 @@ export function controlLink(control) {
 const field = (path, title, type = 'text', required = false) => ({ path, title, type, required });
 const indexedDefinitions = [
   ['numero_controle_pncp', 'Controle PNCP', 'control'],
-  ['numero', 'Número'],
-  ['ano', 'Ano'],
-  ['numero_sequencial', 'Sequencial'],
   ['numero_sequencial_compra_ata', 'Sequencial da compra da ata'],
   ['tipo_nome', 'Tipo'],
   ['tipo_id', 'ID do tipo'],
@@ -108,7 +105,6 @@ const indexedDefinitions = [
   ['uf', 'UF'],
   ['municipio_nome', 'Município'],
   ['municipio_id', 'ID do município'],
-  ['codigo_ibge', 'Código IBGE'],
   ['esfera_nome', 'Esfera'],
   ['esfera_id', 'ID da esfera'],
   ['poder_nome', 'Poder'],
@@ -131,9 +127,7 @@ const indexedDefinitions = [
   ['fornecedor_subcontratado_tipo_pessoa', 'Tipo de pessoa do fornecedor subcontratado'],
   ['fornecedor_subcontratado_id', 'ID do fornecedor subcontratado'],
   ['informacao_complementar', 'Informações complementares'],
-  ['chave_nfe', 'Chave da NF-e'],
-  ['id', 'ID'],
-  ['createdAt', 'Criado em', 'datetime']
+  ['chave_nfe', 'Chave da NF-e']
 ].map(([path, title, type = 'text']) => ({ path, title, type }));
 const indexedLabels = {
   data_inicio_vigencia: { edital: 'Início do recebimento de propostas' },
@@ -165,7 +159,6 @@ function indexedValue(value) {
 function indexedType(key, value) {
   if (typeof value === 'boolean') return 'boolean';
   if (/^valor_|_(?:valor|preco|desconto)(?:_|$)/.test(key)) return optionalDecimal(value) !== null ? 'decimal' : 'text';
-  if (key === 'createdAt') return 'datetime';
   if (/^data_/.test(key)) return 'date';
   if (/link|url/i.test(key)) return 'link';
   return 'text';
@@ -226,6 +219,8 @@ const omittedFields = new Set([
   'linkSistemaOrigem',
   'site_url',
   'siteUrl',
+  // Metadado do registro da busca; a fonte não o documenta como data de criação da contratação.
+  'createdAt',
   'document_type',
   'documentType',
   'description',
@@ -243,7 +238,8 @@ const omittedFields = new Set([
   'ano',
   'numero_sequencial'
 ]);
-const hasIndexedValue = value => value != null && value !== '' && (!Array.isArray(value) || value.length > 0);
+// Listas só com valores vazios, como `[null]`, não descrevem o identificador correspondente.
+const hasIndexedValue = value => [value].flat().some(item => item != null && item !== '');
 function indexedField(path, title, type, value) {
   if (type === 'boolean') return { field: path, title, type, value: value === true };
   const text = type === 'text' ? String(value) : type === 'decimal' ? optionalDecimal(value) : scalarText(value);
@@ -349,7 +345,7 @@ export function indexedDocumentFields(record) {
   for (const definition of indexedDefinitions) {
     const path = definition.path;
     seen.add(path);
-    if (record[path] == null || path === 'id' || omittedFields.has(path) || hasDescription(path)) continue;
+    if (record[path] == null || omittedFields.has(path) || hasDescription(path)) continue;
     const value = indexedValue(record[path]);
     if (value == null) continue;
     const fieldType = own(own(indexedTypes, path), type) || definition.type,
@@ -395,16 +391,7 @@ const dates = [
 ];
 const definitions = {
   edital: [
-    ...organizationFields.filter(f =>
-      [
-        'numeroControlePNCP',
-        'orgaoEntidade.razaoSocial',
-        'orgaoEntidade.cnpj',
-        'unidadeOrgao.nomeUnidade',
-        'unidadeOrgao.ufSigla',
-        'unidadeOrgao.municipioNome'
-      ].includes(f.path)
-    ),
+    ...organizationFields.filter(f => f.required),
     field('modalidadeNome', 'Modalidade', 'text', true),
     field('situacaoCompraNome', 'Situação', 'text', true),
     field('dataPublicacaoPncp', 'Publicação', 'date', true),
@@ -525,10 +512,11 @@ function read(record, path) {
 }
 const nativeLabels = {
   tipoInstrumentoConvocatorioNome: 'Tipo de instrumento convocatório',
-  objetoCompra: 'Objeto',
   srp: 'Sistema de Registro de Preços',
   orcamentoSigilosoDescricao: 'Orçamento sigiloso',
   modoDisputaNome: 'Modo de disputa',
+  dataAberturaProposta: 'Início do recebimento de propostas',
+  dataEncerramentoProposta: 'Fim do recebimento de propostas',
   numeroControlePncpCompra: 'Contratação de origem',
   numeroControlePncpAta: 'Ata de origem',
   usuarioNome: 'Fonte',
@@ -559,7 +547,7 @@ function nativeExtraField(path, value) {
   }
   if (/numeroControlePncp/i.test(path)) return indexedField(path, label, 'control', normalized);
   if (/link|url/i.test(path)) return indexedField(path, label, 'link', normalized);
-  if (/^\d{4}-\d{2}-\d{2}T/.test(normalized) && /recebimento|inclusao|alteracao/i.test(path))
+  if (/^\d{4}-\d{2}-\d{2}T/.test(normalized) && /recebimento|proposta|inclusao|alteracao/i.test(path))
     return { field: path, title: label, type: 'datetime', value: String(normalized) };
   if (
     /^\d{4}-\d{2}-\d{2}/.test(normalized) &&

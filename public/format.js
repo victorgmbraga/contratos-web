@@ -22,6 +22,10 @@ const dateTime = value => {
   const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(String(value ?? ''));
   return match ? `${match[3]}/${match[2]}/${match[1]} ${match[4]}:${match[5]}` : date(value);
 };
+// Os prazos de propostas são publicados no horário de Brasília. Valores com fuso explícito ou sem horário
+// seguem a formatação comum, para não receber um rótulo incorreto.
+const brasiliaTime = value =>
+  /^[\d-]{10}[T ][\d:.]+$/.test(value) ? `${dateTime(value)} (horário de Brasília)` : time(value);
 const date = value =>
   value ? (/^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10).split('-').reverse().join('/') : value) : '—';
 function quantity(value) {
@@ -111,4 +115,4 @@ export function filterValueText(capability, value) {
   if (capability?.type === 'integer' && /^-?\d+$/.test(text)) return fmtInt(Number(text));
   return text;
 }
-export { fmtInt, time, date, dateTime, quantity, money };
+export { fmtInt, time, date, dateTime, brasiliaTime, quantity, money };

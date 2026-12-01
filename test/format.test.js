@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatCnpj, formatCpf, formatCpfCnpj, createCellRenderer, time } from '../public/format.js';
+import { formatCnpj, formatCpf, formatCpfCnpj, createCellRenderer, time, brasiliaTime } from '../public/format.js';
 
 const node = (tag, text, className) => ({ tag, textContent: text, className, title: '' });
 
@@ -79,4 +79,13 @@ test('CNPJ alfanumérico mantém as letras na identificação mista, fornecedor 
   const selection = { document, tab: 'detalhes' };
   assert.deepEqual(readDetailUrl(writeDetailUrl('https://example.test/', selection)), selection);
   assert.equal(controlDocument('12ABC3450001XY-1-000001/2026'), null);
+});
+
+test('FORMAT-01: prazos sem fuso indicam o horário de Brasília, sem segundos', () => {
+  for (const value of ['2026-11-18T08:30', '2026-11-18T08:30:00', '2026-11-18 08:30:00.123'])
+    assert.equal(brasiliaTime(value), '18/11/2026 08:30 (horário de Brasília)');
+  assert.equal(brasiliaTime('2026-11-18'), '18/11/2026');
+  assert.equal(brasiliaTime(null), '—');
+  for (const value of ['2026-11-18T08:30:00Z', '2026-11-18T08:30:00-04:00'])
+    assert.equal(brasiliaTime(value), time(value), 'fuso explícito não recebe o rótulo');
 });

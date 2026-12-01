@@ -11,6 +11,7 @@ import { fullExport } from '../src/full-export.js';
 import { config, service, document, memoryStorage } from './helpers.js';
 import { FILTER_OPTIONS_TTL } from '../src/browser/filter-options-cache.js';
 import { project } from '../src/adapter.js';
+import { projectDocument } from '../src/document-details.js';
 import pncpOptions from './fixtures/pncp-options.json' with { type: 'json' };
 import { createMunicipalityCatalog } from '../public/municipality-catalog.js';
 import { RECENT_FILTER_OPTIONS_KEY } from '../src/browser/recent-filter-options.js';
@@ -507,6 +508,35 @@ test('FILTER-YEARS-UI-01: preserva anos fora de AAAA nas opções, seleções, b
     (await restored.options('anos')).map(button => button.dataset.value),
     ordenados
   );
+});
+
+test('DETAIL-DEADLINES-01: prazos de propostas indicam o horário de Brasília na busca e no link direto', async () => {
+  const deadlines = ui =>
+    ui.nodes
+      .get('detail-panel-detalhes')
+      .children[0].children.map(n => [n.children[0].textContent, n.children[1].textContent])
+      .filter(([title]) => title.endsWith('do recebimento de propostas'));
+  const expected = [
+    ['Início do recebimento de propostas', '18/11/2026 08:30 (horário de Brasília)'],
+    ['Fim do recebimento de propostas', '08/12/2026 13:30 (horário de Brasília)']
+  ];
+  const listed = await interfaceFixture();
+  await listed.openDocument(
+    project(document(1, { data_inicio_vigencia: '2026-11-18T08:30', data_fim_vigencia: '2026-12-08T13:30' }))
+  );
+  assert.deepEqual(deadlines(listed), expected);
+
+  const direct = await interfaceFixture({
+    href: 'https://example.test/?detalhe=edital/00000000000000/2026/1',
+    documentHandler: async () =>
+      projectDocument('edital', {
+        numeroControlePNCP: '00000000000000-1-000001/2026',
+        dataAberturaProposta: '2026-11-18T08:30:00',
+        dataEncerramentoProposta: '2026-12-08T13:30:00'
+      })
+  });
+  await settle();
+  assert.deepEqual(deadlines(direct), expected);
 });
 
 test('DETAIL-TABS-01: rótulos, campos, vínculos ARIA e links de cabeçalho correspondem ao documento aberto', async () => {
