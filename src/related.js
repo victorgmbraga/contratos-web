@@ -69,10 +69,10 @@ export function projectRelated(resource, record, purchase) {
     };
   }
   const ata = resource === 'atas',
-    control = text(record, 'numeroControlePNCP'),
+    control = text(record, 'numeroControlePNCP') ?? text(record, 'numeroControle'),
     controlIdentity = controlDocument(control),
     entity = record.orgaoEntidade,
-    unit = record.unidadeOrgao ?? record.unidade;
+    unit = record.unidadeOrgao ?? record.unidade ?? record.unidadeExecutora;
   if (!ata && purchase.type !== 'ata') {
     const purchaseControl = text(record, 'numeroControlePncpCompra');
     if (purchaseControl !== null) {

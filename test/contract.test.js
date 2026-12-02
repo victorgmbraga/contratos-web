@@ -6,6 +6,7 @@ import { project, safeLink } from '../src/adapter.js';
 import { parseExactJson as parse } from '../src/exact-json.js';
 import { indexedDocumentFields, recordFields } from '../src/document-details.js';
 import { validateSettings } from '../src/settings.js';
+import { projectRelated } from '../src/related.js';
 import { config, document, service, query, json } from './helpers.js';
 
 test('HTTP-01: pipe codificado uma vez; false e zero preservados', () => {
@@ -256,6 +257,36 @@ test('DATA-03: ExactJsonNumber escalar em opções, protótipos seguros, aninham
   assert.equal(fields.find(f => f.field === 'valorExtra')?.type, 'decimal');
   assert.equal(fields.find(f => f.field === 'valorSigiloso')?.type, 'text');
   assert(fields.some(f => f.field.endsWith('.toString') && f.title === 'To String'));
+});
+test('contratos de ata, empenhos e instrumentos de cobrança aceitam os nomes de campo do PNCP', () => {
+  // Formato da resposta pública de /orgaos/{cnpj}/compras/{ano}/{seq}/atas/{n}/contratos.
+  const contract = projectRelated(
+    'contratos',
+    {
+      sequencialContrato: 1408,
+      orgaoEntidade: { cnpj: '00509968000148', razaoSocial: 'Órgão' },
+      unidadeExecutora: { codigo: '080004', nomeUnidade: 'Unidade executora' },
+      numeroContratoEmpenho: '00016',
+      numeroControle: '00509968000148-2-001408/2026',
+      anoContrato: 2026,
+      valorGlobal: parse('8243.6400')
+    },
+    { type: 'ata', cnpj: '00509968000148', ano: '2025', sequencial: '1', sequencial_compra: '402' }
+  );
+  assert.equal(contract.numero_controle_pncp, '00509968000148-2-001408/2026');
+  assert.equal(contract.unidade_codigo, '080004');
+  assert.equal(contract.unidade_nome, 'Unidade executora');
+  assert.equal(contract.url, 'https://pncp.gov.br/app/contratos/00509968000148/2026/1408');
+  const value = (kind, record, field) => recordFields(kind, record).find(f => f.field === field)?.value;
+  assert.equal(value('empenhos', { nomeCredorFornecedor: 'Credor' }, 'nomeCredorFornecedor'), 'Credor');
+  assert.equal(
+    value(
+      'instrumentocobranca',
+      { notaFiscalEletronica: { valorNotaFiscal: parse('10.50') } },
+      'notaFiscalEletronica.valorNotaFiscal'
+    ),
+    '10.50'
+  );
 });
 test('VAL-01: reservados retornam RESERVED_PARAMETER, -0 equivale a 0 e limites de configuração são validados', () => {
   assert.throws(

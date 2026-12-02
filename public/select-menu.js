@@ -227,7 +227,7 @@ export function initializeSelectMenus({ document, window }) {
       active(c, next);
       return;
     }
-    if (event.key.length === 1 && !event.altKey) {
+    if (event.key.length === 1 && normalize(event.key) && !event.altKey) {
       event.preventDefault();
       if (!isOpen) open(c);
       const now = Date.now();

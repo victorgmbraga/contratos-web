@@ -483,6 +483,7 @@ const definitions = {
     field('dataSituacaoEmpenho', 'Data da situação', 'datetime'),
     field('niCredorFornecedor', 'CPF/CNPJ do credor/fornecedor', 'cpf-cnpj'),
     field('nomeRazaoSocialCredorFornecedor', 'Credor/fornecedor'),
+    field('nomeCredorFornecedor', 'Credor/fornecedor'),
     field('objetoEmpenho', 'Objeto'),
     field('observacao', 'Observações')
   ],
@@ -497,7 +498,8 @@ const definitions = {
     field('observacao', 'Observações'),
     field('notaFiscalEletronica.numero', 'Número da NF-e'),
     field('notaFiscalEletronica.serie', 'Série da NF-e'),
-    field('notaFiscalEletronica.valorTotal', 'Valor total da NF-e', 'decimal')
+    field('notaFiscalEletronica.valorTotal', 'Valor total da NF-e', 'decimal'),
+    field('notaFiscalEletronica.valorNotaFiscal', 'Valor da NF-e', 'decimal')
   ]
 };
 function read(record, path) {
