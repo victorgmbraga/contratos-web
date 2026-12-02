@@ -282,6 +282,10 @@ test('contratos de ata, empenhos e instrumentos de cobrança aceitam os nomes de
     projectRelated('historico', { tituloDocumentoTermoContrato: '1º Termo Aditivo' }, { type: 'contrato' }).nome,
     '1º Termo Aditivo'
   );
+  assert.equal(
+    projectRelated('historico', { numeroTermoContrato: '00001/2026' }, { type: 'contrato' }).nome,
+    '00001/2026'
+  );
   const value = (kind, record, field) => recordFields(kind, record).find(f => f.field === field)?.value;
   assert.equal(value('empenhos', { nomeCredorFornecedor: 'Credor' }, 'nomeCredorFornecedor'), 'Credor');
   assert.equal(

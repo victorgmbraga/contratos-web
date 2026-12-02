@@ -471,7 +471,7 @@ export function createDetailsPanel({
             card.append(
               el(
                 'h4',
-                `${resource === 'atas' ? 'Ata' : 'Contrato/Empenho'} ${record.numero ?? '—'}${record.ano ? '/' + record.ano : ''}`
+                `${resource === 'atas' ? 'Ata' : 'Contrato/Empenho'} ${record.numero ?? '—'}${record.ano && !record.numero?.endsWith('/' + record.ano) ? '/' + record.ano : ''}`
               )
             );
             showFields(card, [
@@ -981,7 +981,8 @@ export function createDetailsPanel({
           itemsLoaded = true;
           updateItems(result.total_items, 'loaded');
           for (const item of result.data) {
-            const card = el('article', undefined, 'item-card');
+            const card = el('article', undefined, 'item-card'),
+              unit = typeof item.unidadeMedida === 'string' ? item.unidadeMedida.trim() : '';
             card.append(
               el('h4', `Item ${item.numeroItem ?? '—'}`),
               el('p', item.descricao ?? 'Descrição não informada.'),
@@ -993,7 +994,7 @@ export function createDetailsPanel({
             );
             const values = el('dl', undefined, 'item-values');
             for (const [label, value] of [
-              ['Quantidade', quantity(item.quantidade)],
+              ['Quantidade', quantity(item.quantidade) + (unit && item.quantidade != null ? ' ' + unit : '')],
               ['Valor unitário estimado', money(item.valorUnitarioEstimado)],
               ['Valor total estimado', money(item.valorTotal)]
             ]) {

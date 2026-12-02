@@ -2339,7 +2339,7 @@ test('DETAILS-UI-06: quantidade e valores do PNCP preservam precisão, zero e au
       {"numeroItem":1,"quantidade":1234.56789,"valorUnitarioEstimado":9007199254740993.12345,"valorTotal":111222333444555666.98765},
       {"numeroItem":2,"quantidade":0,"valorUnitarioEstimado":0,"valorTotal":0},
       {"numeroItem":3,"quantidade":null,"valorTotal":null},
-      {"numeroItem":4,"quantidade":30.0000,"valorUnitarioEstimado":3296.01,"valorTotal":98880.3}
+      {"numeroItem":4,"quantidade":30.0000,"valorUnitarioEstimado":3296.01,"valorTotal":98880.3,"unidadeMedida":"HORA "}
     ]`,
             { headers: { 'Content-Type': 'application/json' } }
           )
@@ -2360,7 +2360,7 @@ test('DETAILS-UI-06: quantidade e valores do PNCP preservam precisão, zero e au
       ['1.234,56789', 'R$ 9.007.199.254.740.993,12345', 'R$ 111.222.333.444.555.666,98765'],
       ['0', 'R$ 0,00', 'R$ 0,00'],
       ['—', '—', '—'],
-      ['30', 'R$ 3.296,01', 'R$ 98.880,30']
+      ['30 HORA', 'R$ 3.296,01', 'R$ 98.880,30']
     ]
   );
 });
