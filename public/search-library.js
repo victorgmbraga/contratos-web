@@ -29,9 +29,11 @@ export function parsePresets(data) {
     throw new Error('Buscas prontas inválidas.');
   return presets.map(({ id, name, terms, filters }) => ({ id, name, terms: [...terms], filters: { ...filters } }));
 }
-export function fetchPresets(fetcher = globalThis.fetch) {
+export function fetchPresets(fetcher = globalThis.fetch, timeoutMs = 15000) {
   return async () => {
-    const response = await fetcher(new URL('./search-presets.json', import.meta.url));
+    const response = await fetcher(new URL('./search-presets.json', import.meta.url), {
+      signal: AbortSignal.timeout(timeoutMs)
+    });
     if (!response.ok) throw new Error('Não foi possível carregar as buscas prontas.');
     return parsePresets(await response.json());
   };

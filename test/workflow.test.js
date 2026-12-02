@@ -148,7 +148,9 @@ test('WORKFLOW-04: o contrato com o PNCP real é verificado toda semana e uma fa
   assert.match(contract, /workflow_dispatch:/);
   assert.doesNotMatch(contract, /^ {2}(push|pull_request):/m);
   assert.match(contract, /issues: write/);
-  assert.match(contract, /run: npm ci/);
+  assert.match(contract, /persist-credentials: false/);
+  assert.doesNotMatch(contract, /cache: npm/);
+  assert.doesNotMatch(contract, /run: npm ci/);
   assert.match(contract, /node test\/pncp-contract\.mjs/);
   // Só a quebra de contrato (código 1) gera issue; falta de resposta do PNCP (código 2) apenas avisa.
   assert.match(contract, /if \[ "\$code" = 2 \]; then/);
@@ -158,12 +160,12 @@ test('WORKFLOW-04: o contrato com o PNCP real é verificado toda semana e uma fa
   assert.match(contract, /gh issue create/);
 });
 
-test('WORKFLOW-05: actions em versões exatas, auditoria das dependências de execução e Dependabot', async () => {
+test('WORKFLOW-05: actions fixadas por SHA completo, auditoria das dependências de execução e Dependabot', async () => {
   for (const name of ['validate.yml', 'webkit.yml', 'pncp-contract.yml']) {
     const workflow = await readFile(new URL(name, root), 'utf8');
     const uses = [...workflow.matchAll(/uses: ([^\s]+)/g)].map(match => match[1]);
     assert(uses.length > 0, name);
-    for (const action of uses) assert.match(action, /^actions\/[\w-]+@v\d+\.\d+\.\d+$/, `${name}: ${action}`);
+    for (const action of uses) assert.match(action, /^actions\/[\w-]+@[0-9a-f]{40}$/, `${name}: ${action}`);
   }
   const validate = await readFile(new URL('validate.yml', root), 'utf8');
   assert(validate.indexOf('run: npm audit --omit=dev') > validate.indexOf('run: npm ci'));

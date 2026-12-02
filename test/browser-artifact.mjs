@@ -150,6 +150,13 @@ try {
         await context.route('https://pncp.gov.br/**/contratos/2021/30/historico/quantidade', route =>
           route.fulfill({ json: 1, headers: { 'Access-Control-Allow-Origin': '*' } })
         );
+        // S48: empenho do contrato 30/2021 (sequencial 9) não deve vazar para o filho do contrato 13638/2026.
+        await context.route('https://pncp.gov.br/**/orgaos/10870883000144/contratos/2021/30/empenhos?*', route =>
+          route.fulfill({
+            json: { data: [{ sequencialEmpenho: 9, numeroEmpenho: '2021NE000009' }], totalRegistros: 1 },
+            headers: { 'Access-Control-Allow-Origin': '*' }
+          })
+        );
         await page.goto(`http://127.0.0.1:${app.server.address().port}/pncp-diagnostic.html`);
         const output = page.locator('#diagnostic-output'),
           readEvidence = async () => JSON.parse(await output.textContent()),
@@ -164,11 +171,17 @@ try {
         await page.getByText('Verificação concluída.').waitFor({ timeout: 60000 });
         const completed = await readEvidence(),
           history = completed.samples.find(sample => sample.name === 'contrato / historico'),
-          filters = completed.samples.find(sample => sample.name === 'Filtros');
+          filters = completed.samples.find(sample => sample.name === 'Filtros'),
+          commitmentList = completed.samples.find(sample => sample.name === 'contrato / empenhos'),
+          commitmentChild = completed.samples.find(sample => sample.name === 'Registro filho / empenhos');
         assert.equal(history.ok, true);
         assert.equal(history.total, null);
         assert.equal(filters.ok, true);
         assert.equal(Object.hasOwn(filters, 'total'), false);
+        assert.equal(commitmentList.ok, true);
+        assert.equal(commitmentList.total, 1);
+        assert.equal(commitmentChild.payload.document.sequencial, '13638');
+        assert.equal(commitmentChild.payload.sequence, '1');
         assert.deepEqual(await saveEvidence(), completed);
 
         await page.evaluate(() => {
@@ -177,13 +190,24 @@ try {
               signal.addEventListener('abort', () => reject(signal.reason), { once: true });
             });
         });
-        await page.locator('#diagnostic-run').click();
+        await page.locator('#diagnostic-run').focus();
+        await page.keyboard.press('Enter');
         const started = await readEvidence();
         assert.equal(await page.locator('#diagnostic-status').textContent(), 'Verificando acesso ao PNCP…');
+        assert.equal(
+          await page.evaluate(() => document.activeElement?.id),
+          'diagnostic-cancel',
+          'Acionar Verificar acesso por teclado move o foco para Cancelar (S52)'
+        );
         assert.deepEqual(started.samples, []);
         assert.equal(Object.hasOwn(started, 'window_fetch'), false);
-        await page.locator('#diagnostic-cancel').click();
+        await page.keyboard.press('Enter');
         await page.getByText('Verificação cancelada.').waitFor();
+        assert.equal(
+          await page.evaluate(() => document.activeElement?.id),
+          'diagnostic-run',
+          'Cancelar focado devolve o foco para Verificar acesso (S52)'
+        );
         assert.deepEqual(await readEvidence(), started);
         assert.deepEqual(await saveEvidence(), started);
         console.log('PASS Diagnóstico preserva total desconhecido e salva apenas a evidência da execução atual');

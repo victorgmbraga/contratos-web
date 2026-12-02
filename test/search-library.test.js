@@ -206,4 +206,18 @@ test('SEARCH-LIBRARY-05: as buscas prontas vêm de um arquivo à parte, validado
     fetchPresets(async () => new Response('', { status: 404 }))(),
     /Não foi possível carregar as buscas prontas/
   );
+  // Requisição presa expira pelo signal de prazo para liberar nova tentativa (S51).
+  let seenSignal;
+  await assert.rejects(
+    fetchPresets(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          seenSignal = init?.signal;
+          init?.signal?.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+        }),
+      25
+    )(),
+    error => error?.name === 'TimeoutError'
+  );
+  assert.equal(seenSignal?.aborted, true);
 });

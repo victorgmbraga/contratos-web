@@ -115,9 +115,12 @@ $('diagnostic-run').addEventListener('click', async () => {
   status.textContent = 'Verificando acesso ao PNCP…';
   output.textContent = JSON.stringify(evidence, null, 2);
   const children = new Map();
+  const childKey = ({ document, resource }) => `${document.cnpj}/${document.ano}/${document.sequencial}/${resource}`;
+  const runHadFocus = document.activeElement === $('diagnostic-run');
   $('diagnostic-run').disabled = true;
   $('diagnostic-cancel').disabled = false;
   $('diagnostic-save').disabled = true;
+  if (runHadFocus) $('diagnostic-cancel').focus({ preventScroll: true });
   try {
     // A direct window fetch records only statuses and headers actually exposed by CORS.
     try {
@@ -146,15 +149,17 @@ $('diagnostic-run').addEventListener('click', async () => {
     for (const sample of samples) {
       if (controller.signal.aborted) break;
       status.textContent = 'Consultando: ' + sample.name;
+      const key =
+        sample.payload.document?.type === 'contrato' && sample.payload.resource ? childKey(sample.payload) : null;
       const payload =
-        sample.method === 'contractChild' && children.has(sample.payload.resource)
-          ? { ...sample.payload, sequence: children.get(sample.payload.resource) }
+        sample.method === 'contractChild' && key && children.has(key)
+          ? { ...sample.payload, sequence: children.get(key) }
           : sample.payload;
       try {
         const result = await service.call(sample.method, payload, { signal: controller.signal });
-        if (sample.method === 'documentRelated' && sample.payload.document.type === 'contrato') {
+        if (sample.method === 'documentRelated' && key) {
           const sequence = result.data?.find(row => row.sequencial)?.sequencial;
-          if (sequence) children.set(sample.payload.resource, sequence);
+          if (sequence) children.set(key, sequence);
         }
         evidence.samples.push({
           name: sample.name,
@@ -184,11 +189,13 @@ $('diagnostic-run').addEventListener('click', async () => {
       ? 'Verificação cancelada.'
       : 'Verificação concluída. Falhas de transporte não identificam automaticamente CORS ou indisponibilidade.';
   } finally {
+    const cancelHadFocus = document.activeElement === $('diagnostic-cancel');
     service.close();
     if (activeService === service) activeService = null;
     $('diagnostic-run').disabled = false;
     $('diagnostic-cancel').disabled = true;
     $('diagnostic-save').disabled = false;
+    if (cancelHadFocus) $('diagnostic-run').focus({ preventScroll: true });
   }
 });
 $('diagnostic-cancel').addEventListener('click', () => controller?.abort());
