@@ -31,8 +31,15 @@ export function parseDecimalInput(kind, text) {
   const format = kind === 'percent' ? /^(\d+)(?:,(\d+))?$/ : /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/;
   const match = format.exec(body);
   if (!match) return { value: undefined, error: messages[kind] };
-  const integer = match[1].replace(/\./g, '');
-  return { value: match[2] ? `${integer}.${match[2]}` : integer };
+  const integer = match[1].replace(/\./g, ''),
+    fraction = match[2] ?? '';
+  let value = fraction ? `${integer}.${fraction}` : integer;
+  if (value.length > 100 && fraction) {
+    const trimmed = fraction.replace(/0+$/, '');
+    value = trimmed ? `${integer}.${trimmed}` : integer;
+  }
+  if (value.length > 100) return { value: undefined, error: 'Informe um número com até 100 caracteres.' };
+  return { value };
 }
 
 /**

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { json, service } from './helpers.js';
+import { differenceText } from '../public/item-results.js';
 
 const purchase = { cnpj: '14136816000151', ano: '2026', sequencial: '16' };
 const items = total =>
@@ -115,4 +116,30 @@ test('Detalhes detectam números repetidos na página sem arredondar inteiros gr
     second.data.map(item => item.numeroItem),
     ['9007199254740992', '9007199254740993']
   );
+});
+
+test('DETAILS-DECIMAL-01: decimais em notação científica na página de itens são normalizados sem derrubar a página por campos vazios ou não numéricos', async () => {
+  const s = service([], {
+    itemQuantity: 3,
+    handler: url =>
+      url.pathname.endsWith('/itens')
+        ? new Response(
+            '[{"numeroItem":1,"quantidade":5E-4,"valorUnitarioEstimado":1E-4,"valorTotal":5E-8},{"numeroItem":2,"quantidade":2,"valorUnitarioEstimado":"Sigiloso","valorTotal":""},{"numeroItem":3,"quantidade":true,"valorUnitarioEstimado":{"toString":null},"valorTotal":[]}]',
+            {
+              headers: { 'Content-Type': 'application/json' }
+            }
+          )
+        : null
+  });
+  const [item, second, third] = (await s.service.details(purchase, 1, 10)).data;
+  assert.equal(item.quantidade, '0.0005');
+  assert.equal(item.valorUnitarioEstimado, '0.0001');
+  assert.equal(item.valorTotal, '0.00000005');
+  assert.equal(differenceText('0.00008', item.valorUnitarioEstimado), '20,0% abaixo do estimado');
+  assert.equal(second.quantidade, '2');
+  assert.equal(second.valorUnitarioEstimado, 'Sigiloso');
+  assert.equal(second.valorTotal, null);
+  assert.equal(third.quantidade, null);
+  assert.equal(third.valorUnitarioEstimado, null);
+  assert.equal(third.valorTotal, null);
 });

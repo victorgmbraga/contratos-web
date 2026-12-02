@@ -1264,3 +1264,55 @@ test('DOCUMENTS-29: JSON com aninhamento excessivo falha como INVALID_UPSTREAM e
   const row = project(document(1, { orgao_cnpj: '01234567000189', item_url: 'https://pncp.gov.br/app/' }));
   assert.equal(row.url_pncp, 'https://pncp.gov.br/app/editais/01234567000189/2026/1');
 });
+
+test('DOCUMENTS-31: contratos de ata conferem numeroControlePncpAta e sinalizadores indexados exigem booleano real', async () => {
+  // S25: contrato retornado para a ata 9 indicando ata 10 ou controle inválido é rejeitado.
+  for (const wrongAta of ['01234567000189-1-000057/2025-000010', 'invalido', '01234567000189-1-000057/2025']) {
+    const f = fixture(() =>
+      json({
+        data: [
+          {
+            numeroContratoEmpenho: '1',
+            anoContrato: 2026,
+            sequencialContrato: 1,
+            orgaoEntidade: { cnpj: ata.cnpj },
+            numeroControlePncpAta: wrongAta
+          }
+        ],
+        totalRegistros: 1,
+        numeroPagina: 1
+      })
+    );
+    await assert.rejects(f.service.documentRelated(ata, 'contratos', 1, 10), { code: 'INVALID_UPSTREAM', status: 502 });
+  }
+  const matching = fixture(() =>
+    json({
+      data: [
+        {
+          numeroContratoEmpenho: '1',
+          anoContrato: 2026,
+          sequencialContrato: 1,
+          orgaoEntidade: { cnpj: ata.cnpj },
+          numeroControlePncpAta: '01234567000189-1-000057/2025-000009'
+        }
+      ],
+      totalRegistros: 1,
+      numeroPagina: 1
+    })
+  );
+  assert.equal((await matching.service.documentRelated(ata, 'contratos', 1, 10)).data.length, 1);
+
+  // S27: valores não booleanos em campos booleanos indexados não viram false ("Não").
+  const fields = indexedDocumentFields({
+    document_type: 'edital',
+    tem_ata_registro_preco: 'true',
+    srp: 'n/d',
+    indicador_orcamento_sigiloso: false,
+    exigencia_conteudo_nacional: true
+  });
+  const byField = name => fields.find(entry => entry.field === name);
+  assert.equal(byField('tem_ata_registro_preco'), undefined);
+  assert.equal(byField('srp'), undefined);
+  assert.equal(byField('indicador_orcamento_sigiloso')?.value, false);
+  assert.equal(byField('exigencia_conteudo_nacional')?.value, true);
+});

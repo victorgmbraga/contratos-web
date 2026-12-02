@@ -240,7 +240,7 @@ const omittedFields = new Set([
   'numero_sequencial'
 ]);
 function indexedField(path, title, type, value) {
-  if (type === 'boolean') return { field: path, title, type, value: value === true };
+  if (type === 'boolean') return typeof value === 'boolean' ? { field: path, title, type, value } : null;
   const text = type === 'text' ? String(value) : type === 'decimal' ? optionalDecimal(value) : scalarText(value);
   if (text == null) return null;
   const field = { field: path, title, type, value: text };
@@ -357,7 +357,8 @@ export function indexedDocumentFields(record) {
     if (hasDescription(key)) continue;
     const normalized = indexedValue(value);
     if (normalized == null) continue;
-    fields.push(indexedField(key, indexedLabel(key), indexedType(key, normalized), normalized));
+    const extra = indexedField(key, indexedLabel(key), indexedType(key, normalized), normalized);
+    if (extra) fields.push(extra);
   }
   promoteSource(fields, 'usuario_nome', safeLink(record.link_sistema_origem));
   promoteElectronicProcess(fields, 'link_processo_eletronico');

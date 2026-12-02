@@ -50,4 +50,11 @@ test('DECIMAL-INPUT-04: decimal da API exibido no padrão brasileiro', () => {
   assert.equal(formatDecimalInput('percent', '1500.25'), '1500,25%');
   assert.equal(formatDecimalInput('quantity', '1500.250'), '1.500,25');
   assert.equal(formatDecimalInput('quantity', undefined), '');
+  // S30: valor de 100 dígitos formatado com ,00 volta a ser aceito ao remover zeros redundantes; valores maiores geram erro no campo.
+  const hundred = '1'.repeat(100);
+  const formatted = formatDecimalInput('money', hundred);
+  assert.deepEqual(parseDecimalInput('money', formatted), { value: hundred });
+  assert.deepEqual(parseDecimalInput('money', '1'.repeat(98) + ',500'), { value: '1'.repeat(98) + '.5' });
+  assert.ok(parseDecimalInput('money', '1'.repeat(101)).error);
+  assert.ok(parseDecimalInput('money', '1'.repeat(99) + ',55').error);
 });

@@ -7,7 +7,7 @@ import {
   validateDetailPage,
   itemNumberKey
 } from './validation.js';
-import { projectCsvRow, projectSearchRow, plain } from './adapter.js';
+import { projectCsvRow, projectSearchRow, plain, decimalText } from './adapter.js';
 import { operation, delay } from './operation.js';
 import { csvWriter } from './csv.js';
 import { createExportIdentityCheck } from './export-identity.js';
@@ -403,7 +403,23 @@ export class QueryService {
         last_page: pages,
         total_items: total
       });
-      const items = await this.checkedItemPage(purchase, page, size, total, op);
+      const items = (await this.checkedItemPage(purchase, page, size, total, op)).map(item => {
+        for (const field of ['quantidade', 'valorUnitarioEstimado', 'valorTotal']) {
+          const value = item[field];
+          if (value == null) continue;
+          if (
+            (typeof value !== 'string' && typeof value !== 'number') ||
+            (typeof value === 'string' && !value.trim())
+          ) {
+            item[field] = null;
+            continue;
+          }
+          try {
+            item[field] = decimalText(value);
+          } catch {}
+        }
+        return item;
+      });
       return {
         api_version: '2.0',
         request_id: op.id,

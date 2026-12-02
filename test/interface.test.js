@@ -5204,3 +5204,131 @@ test('FILTER-LABELS-UI: cancela rótulos pendentes quando muda o termo no mesmo 
   assert.match(chipText(), /Órgão atual/);
   assert.doesNotMatch(chipText(), /anterior/);
 });
+
+test('DETAIL-RESULTS-SCHEDULER: resultados de itens usam 1 slot, cedem prioridade para paginação e pausam com Itens oculta', async () => {
+  const resultGates = new Map(),
+    startedResults = [],
+    pageRequests = [],
+    relatedGates = new Map();
+  let activeResults = 0,
+    maxActiveResults = 0;
+  const pageItems = page =>
+    Array.from({ length: page === 1 ? 10 : 2 }, (_, i) => ({
+      numeroItem: (page - 1) * 10 + i + 1,
+      descricao: `Item ${(page - 1) * 10 + i + 1}`,
+      materialOuServico: 'M',
+      temResultado: true,
+      quantidade: 1,
+      valorUnitarioEstimado: 10,
+      valorTotal: 10
+    }));
+  const ui = await interfaceFixture({
+    navigator: { connection: { saveData: true } },
+    itemFetcher: async (url, { signal }) => {
+      const u = new URL(url);
+      if (u.pathname.endsWith('/itens/quantidade')) return 12;
+      if (u.pathname.endsWith('/itens')) {
+        const page = Number(u.searchParams.get('pagina'));
+        pageRequests.push(page);
+        return pageItems(page);
+      }
+      const resMatch = u.pathname.match(/\/itens\/(\d+)\/resultados$/);
+      if (resMatch) {
+        const num = Number(resMatch[1]);
+        startedResults.push(num);
+        activeResults++;
+        maxActiveResults = Math.max(maxActiveResults, activeResults);
+        const gate = Promise.withResolvers();
+        resultGates.set(num, gate);
+        signal?.addEventListener('abort', () => gate.reject(new DOMException('Abort', 'AbortError')), { once: true });
+        try {
+          return await gate.promise;
+        } finally {
+          activeResults--;
+        }
+      }
+      if (u.pathname.endsWith('/arquivos/quantidade')) return 0;
+      if (u.pathname.endsWith('/arquivos')) {
+        const gate = Promise.withResolvers();
+        relatedGates.set('arquivos', gate);
+        return gate.promise;
+      }
+      return demoFetch(url, { signal });
+    }
+  });
+  try {
+    await ui.openDocument(project(document(1)));
+    // Abre a aba Itens: os 10 resultados entram na fila, mas apenas 1 roda por vez.
+    ui.nodes.get('detail-tab-itens').fire('click');
+    assert(await until(() => startedResults.length === 1), 'Apenas o primeiro resultado inicia');
+    await settle();
+    assert.equal(maxActiveResults, 1, 'Resultados ocupam no máximo 1 slot');
+    assert.deepEqual(startedResults, [1]);
+
+    // Trocar para Arquivos pausa a fila de resultados: mesmo após o item 1 concluir, o item 2 não dispara com Itens oculta.
+    ui.nodes.get('detail-tab-arquivos').fire('click');
+    await settle();
+    resultGates.get(1).resolve([]);
+    await settle();
+    assert.deepEqual(startedResults, [1], 'Com Itens oculta, o próximo resultado enfileirado não dispara');
+
+    // Ao voltar para Itens, o resultado 2 retoma imediatamente.
+    ui.nodes.get('detail-tab-itens').fire('click');
+    assert(await until(() => startedResults.length === 2 && startedResults[1] === 2), 'Fila retoma ao exibir Itens');
+
+    // Paginar para a página 2 não espera os resultados restantes da página 1.
+    const pager = ui.all.find(n => n.className?.includes('item-pager'));
+    const nextPage = paginationButton(pager, 2);
+    nextPage.fire('click');
+    assert(await until(() => pageRequests.includes(2)), 'Página 2 inicia imediatamente sem aguardar resultados 2..10');
+    assert(!startedResults.some(n => n >= 3 && n <= 10), 'Resultados 3..10 da página 1 foram cancelados sem iniciar');
+  } finally {
+    ui.nodes.get('details-dialog').close();
+  }
+});
+
+test('DETAIL-FOCUS-RESTORE: restaurar aba move foco da aba ativa e restaurar outro documento preserva foco no diálogo', async () => {
+  const ui = await interfaceFixture();
+  const dialog = ui.nodes.get('details-dialog'),
+    content = ui.nodes.get('details-content'),
+    back = ui.nodes.get('details-back');
+  const closeBtn = new dialog.constructor('button');
+  closeBtn.id = 'test-details-close';
+  closeBtn.className = 'close-dialog';
+  // Conecta a árvore mínima de diálogo no stub para exercitar dialog.contains() e querySelector('.close-dialog').
+  dialog.contains = target => {
+    const has = (root, node) =>
+      root === node || (root.children || []).some(child => typeof child === 'object' && has(child, node));
+    return has(dialog, target) || has(content, target) || target === back || target === closeBtn;
+  };
+  dialog.querySelector = selector => (selector === '.close-dialog' ? closeBtn : null);
+
+  await ui.openDocument(project(document(1)));
+  const tabItens = ui.nodes.get('detail-tab-itens'),
+    tabArquivos = ui.nodes.get('detail-tab-arquivos');
+  await tabItens.fire('click');
+  tabArquivos.focus();
+  await tabArquivos.fire('click');
+  assert.equal(ui.focusedField(), 'detail-tab-arquivos');
+
+  // Voltar no histórico para a aba Itens do mesmo documento move o foco para #detail-tab-itens.
+  await ui.browser.back();
+  assert.equal(tabItens.getAttribute('aria-selected'), 'true');
+  assert.equal(tabItens.tabIndex, 0);
+  assert.equal(tabArquivos.tabIndex, -1);
+  assert.equal(
+    ui.focusedField(),
+    'detail-tab-itens',
+    'Foco acompanha a aba restaurada para que ArrowRight não pule Arquivos'
+  );
+
+  // Restaurar outro documento enquanto uma aba está focada move o foco para controle visível do diálogo.
+  await ui.openDocument(project(document(2)));
+  ui.nodes.get('detail-tab-detalhes').focus();
+  await ui.browser.back();
+  assert.equal(
+    ui.focusedField(),
+    'test-details-close',
+    'Foco vai para controle visível do diálogo em vez de cair no body'
+  );
+});

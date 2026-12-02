@@ -1,4 +1,5 @@
 import { isCnpj } from '../src/cnpj.js';
+import { validDate } from '../src/validation.js';
 
 // Formatação compartilhada dos valores projetados do PNCP.
 // Situação da Contratação: PNCP, Manual de Integração, tabela de domínio 7.13.
@@ -11,21 +12,43 @@ const purchaseStatusClasses = new Map([
 const integerFormatter = new Intl.NumberFormat('pt-BR'),
   timeFormatter = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'medium' });
 const fmtInt = value => integerFormatter.format(value);
+const ISO_TS = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|([+-])(\d{2}):?(\d{2}))?$/i;
+const ISO_TS_PREFIX = /^\d{4}-\d{2}-\d{2}[T ]/i;
+function parseIsoTimestamp(value) {
+  const match = typeof value === 'string' && ISO_TS.exec(value);
+  if (!match) return null;
+  const [, day, hour, minute, second, zone, , offsetHour, offsetMinute] = match;
+  if (
+    !validDate(day) ||
+    +hour > 23 ||
+    +minute > 59 ||
+    (second && +second > 59) ||
+    (offsetHour && (+offsetHour > 23 || +offsetMinute > 59))
+  )
+    return null;
+  return { day, hour, minute, zone };
+}
 const time = value => {
   if (!value) return '—';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return date(value);
+  const text = String(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return date(text);
+  if (ISO_TS_PREFIX.test(text) && !parseIsoTimestamp(text)) return text;
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? String(value) : timeFormatter.format(parsed);
+  return Number.isNaN(parsed.getTime()) ? text : timeFormatter.format(parsed);
 };
 // Prazos mantêm o horário publicado pelo PNCP, inclusive quando há fuso explícito.
 const brasiliaTime = value => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(value);
-  if (!match) return time(value);
-  const zone = match[6];
-  return `${match[3]}/${match[2]}/${match[1]} ${match[4]}:${match[5]} (${zone === 'Z' ? 'UTC' : zone || 'horário de Brasília'})`;
+  const parts = parseIsoTimestamp(value);
+  if (!parts) return typeof value === 'string' && ISO_TS_PREFIX.test(value) ? value : time(value);
+  const zone = parts.zone?.toUpperCase();
+  return `${parts.day.split('-').reverse().join('/')} ${parts.hour}:${parts.minute} (${zone === 'Z' ? 'UTC' : parts.zone || 'horário de Brasília'})`;
 };
-const date = value =>
-  value ? (/^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10).split('-').reverse().join('/') : value) : '—';
+const date = value => {
+  if (!value) return '—';
+  const text = String(value);
+  const day = validDate(text) ? text : parseIsoTimestamp(text)?.day;
+  return day ? day.split('-').reverse().join('/') : value;
+};
 function quantity(value) {
   if (value === null || value === undefined) return '—';
   const match = String(value).match(/^(-?)(\d+)(?:\.(\d+))?$/);

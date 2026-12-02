@@ -33,9 +33,7 @@ export function createDetailsPanel({
   $('details-back').addEventListener('click', () => {
     const previous = navigation.pop();
     if (!previous) return;
-    const result = openDetails(previous.doc, { tab: previous.tab, navigationMode: 'back' });
-    if (!navigation.length) $('details-dialog').querySelector('.close-dialog')?.focus({ preventScroll: true });
-    return result;
+    return openDetails(previous.doc, { tab: previous.tab, navigationMode: 'back' });
   });
   function closeDetails(sync = true) {
     const previous = state.detailSelection;
@@ -81,7 +79,10 @@ export function createDetailsPanel({
       return Promise.resolve();
     }
     if ($('details-dialog').open && sameDocument(state.detailSelection?.document, selection.document)) {
-      state.detailActivate(selection.tab);
+      const focusedTab =
+        document.activeElement?.getAttribute?.('role') === 'tab' &&
+        Boolean($('details-dialog').contains?.(document.activeElement));
+      state.detailActivate(selection.tab, focusedTab);
       return Promise.resolve();
     }
     const indexed = indexedRowFor(selection.document);
@@ -131,17 +132,22 @@ export function createDetailsPanel({
     return link;
   }
   function detailScheduler() {
-    let active = 0;
+    let active = 0,
+      lowActive = 0;
     const waiting = [];
     function pump() {
-      while (active < 2 && waiting.length) {
-        const job = waiting.shift();
+      while (active < 2) {
+        let index = waiting.findIndex(job => !job.low);
+        if (index < 0 && lowActive < 1) index = waiting.findIndex(job => job.canRun());
+        if (index < 0) break;
+        const job = waiting.splice(index, 1)[0];
         job.cleanup();
         if (job.signal.aborted) {
           job.reject(job.signal.reason);
           continue;
         }
         active++;
+        if (job.low) lowActive++;
         Promise.resolve()
           .then(() => {
             job.signal.throwIfAborted();
@@ -150,17 +156,33 @@ export function createDetailsPanel({
           .then(job.resolve, job.reject)
           .finally(() => {
             active--;
+            if (job.low) lowActive--;
             pump();
           });
       }
     }
-    return (task, signal) =>
+    /**
+     * @template T
+     * @param {() => Promise<T>} task
+     * @param {AbortSignal} signal
+     * @param {{ low?: boolean, canRun?: () => boolean }} [options]
+     * @returns {Promise<T>}
+     */
+    const schedule = (task, signal, { low = false, canRun = () => true } = {}) =>
       new Promise((resolve, reject) => {
         if (signal.aborted) {
           reject(signal.reason);
           return;
         }
-        const job = { task, signal, resolve, reject, cleanup: () => signal.removeEventListener('abort', abort) };
+        const job = {
+          task,
+          signal,
+          resolve,
+          reject,
+          low,
+          canRun,
+          cleanup: () => signal.removeEventListener('abort', abort)
+        };
         const abort = () => {
           const index = waiting.indexOf(job);
           if (index >= 0) {
@@ -173,6 +195,8 @@ export function createDetailsPanel({
         waiting.push(job);
         pump();
       });
+    schedule.pump = pump;
+    return schedule;
   }
   function detailIdentity(doc) {
     return (
@@ -578,6 +602,9 @@ export function createDetailsPanel({
       if (!entry.promise) entry.promise = Promise.resolve().then(entry.load);
       return entry.promise;
     }
+    const dialog = $('details-dialog'),
+      wasOpen = dialog.open,
+      hadFocus = wasOpen && Boolean(dialog.contains?.(document.activeElement));
     const content = $('details-content');
     content.replaceChildren();
     const objectSummary = el(
@@ -904,6 +931,7 @@ export function createDetailsPanel({
       function loadPendingResults() {
         const loads = pendingResults;
         pendingResults = [];
+        schedule.pump();
         return Promise.all(loads.map(load => load()));
       }
       function itemResultBlock(card, item, number, signal) {
@@ -929,7 +957,8 @@ export function createDetailsPanel({
                   { document: { type: 'edital', ...doc._purchase }, item: number },
                   { signal }
                 ),
-              signal
+              signal,
+              { low: true, canRun: () => !section.hidden }
             );
             if (signal.aborted) return;
             block.querySelector('.item-results-list')?.remove();
@@ -1091,20 +1120,19 @@ export function createDetailsPanel({
       if (!detailIdentity(doc)) updateCount(null, 'unavailable');
       loads.push({ resource, load: related.load });
     }
-    state.detailActivate = resource =>
+    state.detailActivate = (resource, focus = false) =>
       activate(
         Math.max(
           0,
           tabs.findIndex(tab => tab.button.dataset.resource === resource)
         ),
-        false,
+        focus,
         false
       );
-    const wasOpen = $('details-dialog').open;
     state.detailActivate(tab);
     openDialog('details-dialog');
-    if (navigationMode === 'linked' && wasOpen)
-      ($('details-back').hidden ? $('details-dialog').querySelector('.close-dialog') : $('details-back'))?.focus({
+    if (wasOpen && (navigationMode === 'linked' || hadFocus))
+      ($('details-back').hidden ? dialog.querySelector('.close-dialog') : $('details-back'))?.focus({
         preventScroll: true
       });
     if (sync) syncDetailUrl();
@@ -1119,7 +1147,6 @@ export function createDetailsPanel({
         ordered.push(entry);
       }
     }
-    for (const entry of loads) if (!seen.has(entry)) ordered.push(entry);
     const connection = window.navigator?.connection,
       backgroundPrefetch =
         connection?.saveData !== true &&

@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatCnpj, formatCpf, formatCpfCnpj, createCellRenderer, time, brasiliaTime } from '../public/format.js';
+import {
+  formatCnpj,
+  formatCpf,
+  formatCpfCnpj,
+  createCellRenderer,
+  time,
+  date,
+  brasiliaTime
+} from '../public/format.js';
 
 const node = (tag, text, className) => ({ tag, textContent: text, className, title: '' });
 
@@ -95,4 +103,25 @@ test('FORMAT-01: tabela e painel exibem prazos publicados sem segundos e identif
     assert.equal(brasiliaTime(value), expected);
     assert.equal(render(value, { field: 'data_inicio_vigencia', type: 'datetime' }).textContent, expected);
   }
+  // S29: datas e horários impossíveis ou com sufixo inválido preservam o texto original da fonte.
+  for (const bad of [
+    '2026-02-31T29:75:61-98:31',
+    '2026-02-31T08:30:00z',
+    '2026-02-31t08:30:00z',
+    '2026-11-18T',
+    '2026-11-18t',
+    '2026-11-18T25:00:00',
+    '2026-11-18T08:60:00',
+    '2026-11-18T08:30:60',
+    '2026-11-18T08:30:00-24:00',
+    '2026-11-18T08:30:00+03:60'
+  ]) {
+    assert.equal(brasiliaTime(bad), bad, bad);
+    assert.equal(time(bad), bad, bad);
+  }
+  assert.equal(brasiliaTime('2026-11-18t08:30:00z'), '18/11/2026 08:30 (UTC)');
+  for (const badDate of ['2026-11-05indisponível', '2026-11-18T', '2026-02-31', '2026-02-31T10:00:00'])
+    assert.equal(date(badDate), badDate, badDate);
+  assert.equal(date('2026-11-05T10:00:00'), '05/11/2026');
+  assert.equal(date('2026-11-05 10:00:00'), '05/11/2026');
 });
