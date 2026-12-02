@@ -582,6 +582,21 @@ test('FULL-17: rejeita consulta não objeto, trata numeroItem textual ou fora de
   });
   const [limitedDoc] = exportJson(await run(limitedRelated.service)).documentos;
   assert(limitedDoc.erros.some(e => e.secao === 'arquivos' && e.codigo === 'DETAIL_ITEM_LIMIT'));
+
+  // Um total informado acima do limite encerra a coleta na primeira página.
+  const largeTotal = demoService({
+    settings: { PNCP_MAX_DETAIL_ITEMS: 60 },
+    fail: url => {
+      if (url.pathname === '/api/search') return Response.json({ items: demoDocuments.slice(0, 1), total: 1 });
+      if (url.pathname.endsWith('/arquivos/quantidade')) return Response.json(1000);
+      if (url.pathname.endsWith('/arquivos'))
+        return Response.json(Array.from({ length: 50 }, (_, i) => ({ titulo: `A${i + 1}`, url: null })));
+      return null;
+    }
+  });
+  const [largeDoc] = exportJson(await run(largeTotal.service)).documentos;
+  assert(largeDoc.erros.some(e => e.secao === 'arquivos' && e.codigo === 'DETAIL_ITEM_LIMIT'));
+  assert.equal(largeTotal.requests.filter(url => url.pathname.endsWith('/arquivos')).length, 1);
 });
 
 test('FULL-18: isola falhas em detalhes, resultados e filhos de contrato e coleta histórico até vazio', async () => {

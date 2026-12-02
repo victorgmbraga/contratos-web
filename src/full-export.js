@@ -214,7 +214,7 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
       }
       records.push(...result.data);
       assert(
-        records.length <= config.PNCP_MAX_DETAIL_ITEMS,
+        Math.max(records.length, total ?? 0) <= config.PNCP_MAX_DETAIL_ITEMS,
         'DETAIL_ITEM_LIMIT',
         'Limite de registros da listagem excedido.',
         422

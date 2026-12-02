@@ -138,7 +138,11 @@ test('EXP-05: textos não são fórmulas ao abrir o CSV; valores monetários neg
     '\u0000=1+1',
     '\u200b+1',
     '\ufeff-1',
-    '\u001f@SUM(1,2)'
+    '\u001f@SUM(1,2)',
+    '＝1+1',
+    '＋1',
+    '－1',
+    '＠SUM(1,2)'
   ]) {
     const s = service([
       document(1, { title: text, description: text, valor_total_estimado: '-9007199254740993.12345' })

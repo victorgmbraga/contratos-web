@@ -7,7 +7,7 @@ function startsWithFormula(text) {
     if (code <= 0x20 || code === 0x7f || code === 0x200b || code === 0xfeff || /\s/u.test(text[i])) i++;
     else break;
   }
-  return i < text.length && '=+-@'.includes(text[i]);
+  return i < text.length && '=+-@＝＋－＠'.includes(text[i]);
 }
 function cell(value, type) {
   let text = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
