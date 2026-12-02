@@ -2566,7 +2566,11 @@ test('FILTER-OPTIONS-UI-04: pré-carga lenta não bloqueia a tabela e abrir filt
   const opening = ui.nodes.get('filters-button').fire('click');
   await settle();
   assert.equal(ui.field('ufs').disabled, true);
-  assert.equal(ui.domainRequests.length, 1);
+  // A chamada geral pendente é compartilhada; o domínio próprio do campo não espera a pré-carga.
+  assert.deepEqual(
+    ui.domainRequests.map(request => request.field),
+    [null, 'situacoes_resultado']
+  );
   release();
   await opening;
   await ui.optionsReady;

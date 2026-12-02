@@ -563,11 +563,18 @@ test('OPTIONS-17: JSON corrompido não desativa localStorage e prioridade foregr
   const p2 = queued.cache.get({ type: 'ata' }, { priority: 'background' });
   const p3 = queued.cache.get({ type: 'contrato' }, { priority: 'foreground' });
   await tick();
+  // O pedido em primeiro plano não espera a pré-carga parada.
+  assert.deepEqual(order.at(-1), ['contrato', 'foreground']);
+  await p3;
+  // Uma pré-carga na fila promovida a primeiro plano também começa sem esperar.
+  const p4 = queued.cache.get({ type: 'ata' }, { priority: 'foreground' });
+  await tick();
+  assert.deepEqual(order.at(-1), ['ata', 'foreground']);
   releaseFirst();
-  await Promise.all([p1, p2, p3]);
+  await Promise.all([p1, p2, p4]);
   assert.deepEqual(order, [
     ['edital', 'background'],
     ['contrato', 'foreground'],
-    ['ata', 'background']
+    ['ata', 'foreground']
   ]);
 });

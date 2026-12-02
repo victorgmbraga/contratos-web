@@ -51,6 +51,7 @@ SOFTWARE.
 Relação de municípios brasileiros (public/municipios-ibge.json)
 Dados do IBGE, redistribuídos por https://github.com/kelvins/municipios-brasileiros
 Gerado por scripts/update-municipios.mjs (somente código IBGE, nome, UF e capitais).
+Os nomes vêm da API de localidades do IBGE (https://servicodados.ibge.gov.br/api/docs/localidades).
 
 MIT License
 

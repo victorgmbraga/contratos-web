@@ -115,7 +115,9 @@ export function createFilterOptionsCache(
     pending = new Map(),
     queue = [],
     controller = new AbortController();
-  let active = false;
+  // Um pedido em primeiro plano pode correr ao lado de uma pré-carga, sem esperar por ela.
+  let active = 0,
+    foreground = false;
 
   function describe({ type, field = null, normatives }, priority = 'background') {
     assert(
@@ -271,16 +273,20 @@ export function createFilterOptionsCache(
     }
   }
   function pump() {
-    if (active || !queue.length || controller.signal.aborted) return;
-    active = true;
+    if (!queue.length || controller.signal.aborted) return;
     let index = queue.findIndex(item => item.priority === 'foreground');
+    if (active && (index < 0 || foreground || active > 1)) return;
     if (index < 0) index = 0;
-    const job = queue.splice(index, 1)[0];
+    const job = queue.splice(index, 1)[0],
+      first = job.priority === 'foreground';
+    active++;
+    if (first) foreground = true;
     Promise.resolve()
       .then(job.run)
       .then(job.resolve, job.reject)
       .finally(() => {
-        active = false;
+        active--;
+        if (first) foreground = false;
         pump();
       });
   }
@@ -290,6 +296,7 @@ export function createFilterOptionsCache(
       if (priority === 'foreground' && existing.job) {
         existing.job.priority = 'foreground';
         existing.payload.priority = 'foreground';
+        pump();
       }
       return existing.promise;
     }
