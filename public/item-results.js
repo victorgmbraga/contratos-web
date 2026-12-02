@@ -52,12 +52,15 @@ export function supplierText(result) {
  * @param {(tag: string, text?: string, className?: string) => HTMLElement} el
  * @param {any[]} results Resultados projetados pelo Worker.
  * @param {unknown} estimated Valor unitário estimado do item (texto decimal), quando divulgado.
+ * @param {boolean} [byDiscount] Julgamento por maior desconto: o percentual aparece mesmo quando é zero.
  */
-export function renderItemResults(el, results, estimated) {
+export function renderItemResults(el, results, estimated, byDiscount = false) {
   const list = el('ol', undefined, 'item-results-list');
   for (const result of results) {
     const entry = el('li', undefined, 'item-result');
-    const cancelled = result.data_cancelamento != null;
+    // O PNCP usa 0001-01-01 como data vazia: sem data real, só o motivo indica cancelamento.
+    const cancelDate = /^0001-/.test(result.data_cancelamento ?? '') ? null : result.data_cancelamento,
+      cancelled = cancelDate != null || result.motivo_cancelamento;
     entry.append(el('p', supplierText(result), 'item-result-supplier'));
     const notes = [
       result.situacao,
@@ -68,16 +71,15 @@ export function renderItemResults(el, results, estimated) {
     ].filter(Boolean);
     if (cancelled)
       notes.push(
-        // O PNCP usa 0001-01-01 como data vazia.
-        `Cancelado${/^0001-/.test(result.data_cancelamento) ? '' : ` em ${date(result.data_cancelamento)}`}${result.motivo_cancelamento ? `: ${result.motivo_cancelamento}` : ''}`
+        `Cancelado${cancelDate ? ` em ${date(cancelDate)}` : ''}${result.motivo_cancelamento ? `: ${result.motivo_cancelamento}` : ''}`
       );
     if (notes.length) entry.append(el('p', notes.join(' · '), 'item-meta'));
-    // Em julgamento por maior desconto, o resultado traz o percentual e valores zerados.
-    const discount = Number(result.percentual_desconto),
-      difference =
-        discount && !Number(result.valor_unitario_homologado)
-          ? null
-          : differenceText(result.valor_unitario_homologado, estimated);
+    // Em julgamento por maior desconto, o resultado traz o percentual e valores zerados: um preço
+    // zero não é comparado com o estimado.
+    const discount = result.percentual_desconto != null && (byDiscount || Number(result.percentual_desconto)),
+      difference = Number(result.valor_unitario_homologado)
+        ? differenceText(result.valor_unitario_homologado, estimated)
+        : null;
     const values = el('dl', undefined, 'item-values item-result-values');
     for (const [label, value] of [
       ['Valor unitário homologado', price(result.valor_unitario_homologado)],

@@ -183,4 +183,26 @@ test('RESULTS-04: preço, diferença para o estimado e fornecedor como exibidos'
     '—'
   );
   assert(discount.children.some(child => child.textContent === 'Cancelado: Erro'));
+  // Resultado ativo com a data vazia do PNCP não é cancelado; desconto de 0% aparece em julgamento por desconto.
+  const [active] = renderItemResults(
+    el,
+    [
+      {
+        situacao: 'Informado',
+        percentual_desconto: '0.0000',
+        valor_unitario_homologado: '0.0000',
+        data_cancelamento: '0001-01-01T00:00:00'
+      }
+    ],
+    '940220.50',
+    true
+  ).children;
+  assert(!active.children.some(child => /Cancelado/.test(child.textContent)));
+  const activeFields = Object.fromEntries(
+    active.children
+      .find(child => child.tag === 'dl')
+      .children.map(f => [f.children[0].textContent, f.children[1].textContent])
+  );
+  assert.equal(activeFields['Desconto homologado'], '0%');
+  assert.equal(activeFields['Comparação com o estimado'], '—');
 });

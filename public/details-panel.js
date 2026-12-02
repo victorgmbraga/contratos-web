@@ -471,7 +471,7 @@ export function createDetailsPanel({
             card.append(
               el(
                 'h4',
-                `${resource === 'atas' ? 'Ata' : 'Contrato/Empenho'} ${record.numero ?? '—'}${record.ano && !record.numero?.endsWith('/' + record.ano) ? '/' + record.ano : ''}`
+                `${resource === 'atas' ? 'Ata' : 'Contrato/Empenho'} ${record.numero ?? '—'}${record.ano && !record.numero?.includes('/' + record.ano) ? '/' + record.ano : ''}`
               )
             );
             showFields(card, [
@@ -935,7 +935,14 @@ export function createDetailsPanel({
             block.querySelector('.item-results-list')?.remove();
             if (result.data.length) {
               status.hidden = true;
-              block.append(renderItemResults(el, result.data, item.valorUnitarioEstimado));
+              block.append(
+                renderItemResults(
+                  el,
+                  result.data,
+                  item.valorUnitarioEstimado,
+                  /desconto/i.test(item.criterioJulgamentoNome ?? '')
+                )
+              );
             } else setLoadStatus(status, 'O PNCP ainda não publicou o resultado deste item.', false);
           } catch (error) {
             if (!signal.aborted && error.name !== 'AbortError') {

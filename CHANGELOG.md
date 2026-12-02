@@ -6,6 +6,7 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 
 - Nos detalhes de editais, mostra os prazos de recebimento de propostas sem segundos e com a indicação **(horário de Brasília)**, inclusive em links diretos, que antes exibiam só a data. Mantém o ID do critério de julgamento quando o PNCP não informa o nome e oculta **Criado em**, que não tem significado documentado pela fonte.
 - Usa a URL de pesquisa do PNCP sem barra final na aplicação e no diagnóstico.
+- Resultados ativos com a data vazia do PNCP não aparecem mais como cancelados. Em julgamento por maior desconto, o desconto aparece mesmo quando é 0%, e um valor unitário zerado não é comparado com o estimado. Números de ata como `0311/2025-1` não repetem o ano no título. O diagnóstico consulta empenhos num contrato que os possui.
 - O resultado homologado de itens julgados por maior desconto mostra o **Desconto homologado** e deixa de comparar o valor zerado com o estimado. Resultados cancelados sem data (o PNCP envia 01/01/0001) mostram só o cancelamento e o motivo.
 - Os itens de editais mostram a unidade de medida junto da quantidade (ex.: **400 HORA**). O histórico de contratos identifica termos pelo número quando não há título, e atas vinculadas não repetem o ano já presente no número.
 - Instrumentos de cobrança mostram o valor da NF-e como o PNCP o informa (texto já formatado, como `1.963,41`), sem falhar no painel nem na exportação completa. O histórico de contratos passa a mostrar o título de termos aditivos (`tituloDocumentoTermoContrato`).

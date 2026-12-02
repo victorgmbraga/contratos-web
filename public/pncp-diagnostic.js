@@ -40,11 +40,13 @@ for (const document of [purchase, ata, contract]) {
       payload: { document, resource, page: 1, size: 10 }
     });
 }
+// O contrato de exemplo não tem empenhos; este tem (verificado em dezembro de 2026).
+const contractWithCommitment = { type: 'contrato', cnpj: '00394544000185', ano: '2026', sequencial: '13638' };
 for (const resource of ['termos', 'empenhos', 'instrumentocobranca'])
   samples.push({
     name: 'Registro filho / ' + resource,
     method: 'contractChild',
-    payload: { document: contract, resource, sequence: '1' }
+    payload: { document: resource === 'empenhos' ? contractWithCommitment : contract, resource, sequence: '1' }
   });
 samples.push(
   {

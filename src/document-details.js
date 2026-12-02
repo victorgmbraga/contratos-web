@@ -657,7 +657,7 @@ export function projectDocument(type, record) {
           ? 'Empenho'
           : 'Contrato';
   const titulo = number
-    ? `${kind} nº ${number}${year && !number.endsWith('/' + year) ? '/' + year : ''}`
+    ? `${kind} nº ${number}${year && !number.includes('/' + year) ? '/' + year : ''}`
     : clean(record.numeroControlePNCP);
   return { fields, objeto: scalarText(object), titulo, link_sistema_origem: safeLink(record.linkSistemaOrigem) };
 }
