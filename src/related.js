@@ -63,7 +63,8 @@ export function projectRelated(resource, record, purchase) {
       nome:
         text(record, 'documentoTitulo') ??
         text(record, 'documentoAtaTitulo') ??
-        text(record, 'tituloDocumentoContrato'),
+        text(record, 'tituloDocumentoContrato') ??
+        text(record, 'tituloDocumentoTermoContrato'),
       data_evento: text(record, 'logManutencaoDataInclusao'),
       justificativa: text(record, 'justificativa')?.trim() || 'Exigência Legal'
     };

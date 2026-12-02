@@ -277,15 +277,20 @@ test('contratos de ata, empenhos e instrumentos de cobrança aceitam os nomes de
   assert.equal(contract.unidade_codigo, '080004');
   assert.equal(contract.unidade_nome, 'Unidade executora');
   assert.equal(contract.url, 'https://pncp.gov.br/app/contratos/00509968000148/2026/1408');
+  // Histórico de contrato: termos aditivos trazem o título em tituloDocumentoTermoContrato.
+  assert.equal(
+    projectRelated('historico', { tituloDocumentoTermoContrato: '1º Termo Aditivo' }, { type: 'contrato' }).nome,
+    '1º Termo Aditivo'
+  );
   const value = (kind, record, field) => recordFields(kind, record).find(f => f.field === field)?.value;
   assert.equal(value('empenhos', { nomeCredorFornecedor: 'Credor' }, 'nomeCredorFornecedor'), 'Credor');
   assert.equal(
     value(
       'instrumentocobranca',
-      { notaFiscalEletronica: { valorNotaFiscal: parse('10.50') } },
+      { notaFiscalEletronica: { valorNotaFiscal: '1.963,41' } },
       'notaFiscalEletronica.valorNotaFiscal'
     ),
-    '10.50'
+    '1.963,41'
   );
 });
 test('VAL-01: reservados retornam RESERVED_PARAMETER, -0 equivale a 0 e limites de configuração são validados', () => {

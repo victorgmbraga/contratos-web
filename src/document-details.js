@@ -499,7 +499,8 @@ const definitions = {
     field('notaFiscalEletronica.numero', 'Número da NF-e'),
     field('notaFiscalEletronica.serie', 'Série da NF-e'),
     field('notaFiscalEletronica.valorTotal', 'Valor total da NF-e', 'decimal'),
-    field('notaFiscalEletronica.valorNotaFiscal', 'Valor da NF-e', 'decimal')
+    // O PNCP repassa este valor como texto já formatado (ex.: "1.963,41").
+    field('notaFiscalEletronica.valorNotaFiscal', 'Valor da NF-e')
   ]
 };
 function read(record, path) {
