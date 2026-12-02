@@ -542,14 +542,17 @@ export function createFiltersPanel({
       mergeDomains({ [cap.domain]: options });
       if (applied[cap.name] != null) updateFilterChips();
     }
-    editor.options =
-      cap.name === 'anos'
-        ? [...options].sort((a, b) => {
-            const x = /^-?\d+(?:\.\d+)?$/.test(a.id),
-              y = /^-?\d+(?:\.\d+)?$/.test(b.id);
-            return x && y ? compareDecimal(a.id, b.id) : x ? -1 : y ? 1 : a.label.localeCompare(b.label, 'pt-BR');
-          })
-        : options;
+    editor.options = pruneIds(
+      mergeVariants(
+        cap.name === 'anos'
+          ? [...options].sort((a, b) => {
+              const x = /^-?\d+(?:\.\d+)?$/.test(a.id),
+                y = /^-?\d+(?:\.\d+)?$/.test(b.id);
+              return x && y ? compareDecimal(a.id, b.id) : x ? -1 : y ? 1 : a.label.localeCompare(b.label, 'pt-BR');
+            })
+          : options
+      )
+    );
     editor.error.hidden = true;
     const warning = domains.warnings?.find(w => w.domain === cap.domain);
     if (warning) {
@@ -601,6 +604,30 @@ export function createFiltersPanel({
       if (error.name !== 'AbortError' && currentEditor(editor) && token === editor.loadSeq)
         filterDomainError(editor, error);
     }
+  }
+  // O PNCP repete valores que só diferem por espaços (ex.: "Quilograma" e "Quilograma "): na lista
+  // eles viram uma única opção, que seleciona todos os identificadores.
+  const variantKey = id => id.replace(/\s+/g, ' ').trim();
+  const optionIds = option => option.ids || [option.id];
+  // eslint-disable-next-line no-control-regex
+  const validId = id => id.length <= 256 && !/[\u0000-\u001f|]/u.test(id);
+  const addIds = (group, option) => {
+    for (const id of optionIds(option)) if (!group.ids.includes(id)) group.ids.push(id);
+  };
+  function mergeVariants(options, seen = new Map()) {
+    return options.flatMap(option => {
+      const first = seen.get(variantKey(option.id));
+      if (first) return addIds(first, option) ?? [];
+      const copy = { ...option, ids: [...optionIds(option)] };
+      seen.set(variantKey(option.id), copy);
+      return [copy];
+    });
+  }
+  // Variantes que a validação da consulta recusaria (ex.: tabulação) ficam fora do grupo completo.
+  function pruneIds(groups) {
+    for (const group of groups)
+      if (group.ids.length > 1 && group.ids.some(validId)) group.ids = group.ids.filter(validId);
+    return groups;
   }
   const normalizedOptionText = value =>
     String(value)
@@ -670,7 +697,8 @@ export function createFiltersPanel({
   }
   function updateFilterChoices(editor) {
     for (const { option, button, check } of editor.choices || []) {
-      const selected = editor.selected.some(value => value.id === option.id);
+      const keys = new Set(optionIds(option).map(variantKey)),
+        selected = editor.selected.some(value => keys.has(variantKey(value.id)));
       button.setAttribute('aria-selected', String(selected));
       check.textContent = selected ? '✓' : '';
     }
@@ -687,11 +715,15 @@ export function createFiltersPanel({
   }
   async function toggleFilterChoice(editor, option) {
     if (!currentEditor(editor) || editor.input.disabled) return;
-    const key = labelKey(editor.draft.document_type, editor.cap.name, option.id);
-    selectedLabels.set(key, option.label);
-    const removing = editor.selected.some(value => value.id === option.id);
-    if (!removing && editor.cap.domain_kind === 'suggest') recents.add(editor.cap.name, option);
-    editor.selected = removing ? editor.selected.filter(value => value.id !== option.id) : [...editor.selected, option];
+    const ids = optionIds(option),
+      label = option.label;
+    for (const id of ids) selectedLabels.set(labelKey(editor.draft.document_type, editor.cap.name, id), label);
+    const keys = new Set(ids.map(variantKey)),
+      removing = editor.selected.some(value => keys.has(variantKey(value.id)));
+    if (!removing && editor.cap.domain_kind === 'suggest') recents.add(editor.cap.name, { id: ids[0], label, ids });
+    editor.selected = removing
+      ? editor.selected.filter(value => !keys.has(variantKey(value.id)))
+      : [...editor.selected, ...ids.map(id => ({ id, label }))];
     await editFilter(editor);
     positionFilterDropdown();
   }
@@ -856,8 +888,14 @@ export function createFiltersPanel({
    * @param {string} [note] Orientação exibida depois das opções.
    */
   function showSuggestions(editor, groups, note = '') {
-    const list = editor.suggestions;
+    const list = editor.suggestions,
+      seen = new Map();
     list.replaceChildren();
+    groups = groups.map(group => ({ ...group, options: mergeVariants(group.options, seen) }));
+    // Variantes já conhecidas (domínio carregado e recentes) entram no grupo da opção mostrada.
+    for (const option of [...(editor.options || []), ...recents.list(editor.cap.name)])
+      if (seen.has(variantKey(option.id))) addIds(seen.get(variantKey(option.id)), option);
+    pruneIds(seen.values());
     const options = groups.flatMap(group => group.options);
     editor.visibleOptions = options;
     editor.choices = [];
@@ -912,13 +950,17 @@ export function createFiltersPanel({
   function renderSelectedOptions(editor) {
     const area = editor.selectedArea;
     area.replaceChildren();
+    const shown = new Set();
     for (const option of editor.selected) {
+      const key = variantKey(option.id);
+      if (shown.has(key)) continue;
+      shown.add(key);
       const button = el('button', option.label + ' ×', 'selected-option');
       button.type = 'button';
       button.setAttribute('aria-label', `Remover ${option.label} de ${editor.cap.label}`);
       button.addEventListener('click', async () => {
         if (!currentEditor(editor)) return;
-        const next = editor.selected.filter(o => o.id !== option.id);
+        const next = editor.selected.filter(o => variantKey(o.id) !== key);
         editor.selected = next;
         await setDraftFilter(editor.cap.name, next.length ? next.map(o => o.id) : undefined);
       });

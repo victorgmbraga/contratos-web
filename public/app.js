@@ -421,7 +421,9 @@ export function createApplicationUI(
       const cap = state.schema.capabilities.find(c => c.name === key);
       // Filtros com domínio mostram o nome da opção, com uma ou várias escolhas (ex.: Tipo de item: Serviço).
       const label = Array.isArray(value)
-        ? value.map(id => filters.optionLabel(key, id)).join(', ')
+        ? [
+            ...new Map(value.map(id => [id.replace(/\s+/g, ' ').trim(), filters.optionLabel(key, id).trim()])).values()
+          ].join(', ')
         : cap?.domain
           ? filters.optionLabel(key, String(value))
           : filterValueText(cap, value);

@@ -3264,6 +3264,92 @@ test('FILTERS-UI-18: campos com sugestões mantêm seleções independentes e pe
   assert.deepEqual(ui.draft().pncp_filters, {});
 });
 
+test('FILTERS-UI-18C: variantes do PNCP que só diferem por espaços viram uma opção com todos os identificadores', async () => {
+  const ui = await interfaceFixture({
+    suggestHandler: async payload =>
+      payload.field === 'unidades_medida'
+        ? {
+            items: ['Quilograma', 'Quilograma  ', 'Quilograma ', 'QUILOGRAMA'].map(id => ({ id, label: id }))
+          }
+        : { items: [] }
+  });
+  await ui.nodes.get('filters-button').fire('click');
+  const input = ui.field('unidades_medida');
+  input.value = 'Quilograma';
+  await input.fire('input');
+  const list = ui.nodes.get('filter-suggestions-unidades_medida');
+  assert(await until(() => list.children.length === 2));
+  assert.deepEqual(
+    list.children.map(child => child.dataset.value),
+    ['Quilograma', 'QUILOGRAMA']
+  );
+  await list.children[0].fire('click');
+  assert.deepEqual(ui.draft().pncp_filters.unidades_medida, ['Quilograma', 'Quilograma  ', 'Quilograma ']);
+  assert.equal(list.children[0].getAttribute('aria-selected'), 'true');
+  const selected = ui.nodes.get('filter-selected-unidades_medida');
+  assert.equal(selected.children.length, 1);
+  await selected.children[0].fire('click');
+  assert.equal(ui.draft().pncp_filters.unidades_medida, undefined);
+  // Na lista inicial, variantes além das 20 primeiras opções também entram no grupo.
+  const units = ['Quilograma', ...Array.from({ length: 20 }, (_, i) => `Unidade ${i + 1}`), 'Quilograma '];
+  const loaded = await interfaceFixture({
+    domainHandler: async (payload, options, core) => {
+      const result = await core.domains(payload.type, payload.normatives, options.signal, null, payload.field);
+      result.filters.item_unidades_medida = units.map(id => ({ id, label: id }));
+      return result;
+    }
+  });
+  await loaded.nodes.get('filters-button').fire('click');
+  await (await loaded.options('unidades_medida'))[0].fire('click');
+  assert.deepEqual(loaded.draft().pncp_filters.unidades_medida, ['Quilograma', 'Quilograma ']);
+  // Recentes antigos (um id, inclusive inválido) e sugestões digitadas recebem as variantes já carregadas.
+  const storage = memoryStorage();
+  storage.setItem(
+    RECENT_FILTER_OPTIONS_KEY,
+    JSON.stringify({
+      unidades_medida: [
+        ['Quilograma', 'Quilograma'],
+        ['\tQuilograma', 'Quilograma']
+      ]
+    })
+  );
+  const enriched = await interfaceFixture({
+    storage,
+    domainHandler: async (payload, options, core) => {
+      const result = await core.domains(payload.type, payload.normatives, options.signal, null, payload.field);
+      result.filters.item_unidades_medida = ['Quilograma', 'Quilograma '].map(id => ({ id, label: id }));
+      return result;
+    },
+    suggestHandler: async () => ({ items: [{ id: 'Quilograma', label: 'Quilograma' }] })
+  });
+  await enriched.nodes.get('filters-button').fire('click');
+  const recent = await enriched.options('unidades_medida');
+  assert.equal(recent.length, 1);
+  await recent[0].fire('click');
+  assert.deepEqual(enriched.draft().pncp_filters.unidades_medida, ['Quilograma', 'Quilograma ']);
+  await recent[0].fire('click');
+  const typed = enriched.field('unidades_medida');
+  typed.value = 'Quilograma';
+  await typed.fire('input');
+  const typedList = enriched.nodes.get('filter-suggestions-unidades_medida');
+  assert(await until(() => typedList.children[0]?.dataset.value === 'Quilograma'));
+  await typedList.children[0].fire('click');
+  assert.deepEqual(enriched.draft().pncp_filters.unidades_medida, ['Quilograma', 'Quilograma ']);
+  // Um link restaurado com só uma das variantes aparece marcado e é removido pela mesma opção.
+  const restored = await interfaceFixture({
+    href: 'https://example.test/?unidades_medida=Quilograma%20%20',
+    suggestHandler: async () => ({ items: [{ id: 'Quilograma', label: 'Quilograma' }] })
+  });
+  await restored.nodes.get('filters-button').fire('click');
+  const field = restored.field('unidades_medida');
+  field.value = 'Quilograma';
+  await field.fire('input');
+  const options = restored.nodes.get('filter-suggestions-unidades_medida');
+  assert(await until(() => options.children[0]?.getAttribute('aria-selected') === 'true'));
+  await options.children[0].fire('click');
+  assert.equal(restored.draft().pncp_filters.unidades_medida, undefined);
+});
+
 test('FILTERS-UI-19: lista vazia de amparos sem seleção permite aplicar só o normativo e recuperar as opções', async () => {
   const ui = await interfaceFixture({
     domainHandler: (payload, options, core) =>

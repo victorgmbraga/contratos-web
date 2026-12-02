@@ -27,6 +27,21 @@ test('RECENT-OPTIONS-01: guarda as escolhas por campo, mais recentes primeiro, s
   assert.equal(restored.list('orgaos').length, RECENT_OPTIONS_PER_FIELD);
 });
 
+test('RECENT-OPTIONS-01B: uma escolha com variantes do PNCP ocupa uma entrada e guarda todos os ids', () => {
+  const storage = memoryStorage(),
+    recents = createRecentFilterOptions(() => storage);
+  recents.add('unidades_medida', { id: 'Quilograma ', label: 'Quilograma ' });
+  recents.add('unidades_medida', {
+    id: 'Quilograma',
+    label: 'Quilograma',
+    ids: ['Quilograma', 'Quilograma  ', 'Quilograma ']
+  });
+  const restored = createRecentFilterOptions(() => storage);
+  assert.deepEqual(restored.list('unidades_medida'), [
+    { id: 'Quilograma', label: 'Quilograma', ids: ['Quilograma', 'Quilograma  ', 'Quilograma '] }
+  ]);
+});
+
 test('RECENT-OPTIONS-02: abas preservam o que as outras gravaram', () => {
   const storage = memoryStorage(),
     first = createRecentFilterOptions(() => storage),
