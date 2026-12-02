@@ -619,6 +619,11 @@ test('Arquivos de termos aceitam HTTP 204 e rejeitam JSON nulo', async () => {
   const load = f => f.service.contractChild(contract, 'termos', '1');
   await assert.rejects(load(fixture(() => json(null))), { code: 'INVALID_UPSTREAM', status: 502 });
   assert.deepEqual((await load(fixture(() => new Response(null, { status: 204 })))).files, []);
+  // Termo sem documentos: 404 na lista e 0 na quantidade, como no PNCP real.
+  const missing = count => u =>
+    u.pathname.endsWith('/quantidade') ? json(count) : new Response('{}', { status: 404 });
+  assert.deepEqual((await load(fixture(missing(0)))).files, []);
+  await assert.rejects(load(fixture(missing(2))), e => e.code === 'PNCP_HTTP_ERROR');
 });
 
 test('detalhes de empenhos e instrumentos rejeitam sequenciais retornados incompatíveis', async () => {

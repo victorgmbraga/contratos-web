@@ -708,7 +708,19 @@ export class PncpClient {
     );
     const path = `${nativeDocumentPath(document, this.config.PNCP_DETAIL_BASE_URL)}/${resource}/${sequence}`;
     if (resource === 'termos') {
-      const files = await this.get(`${path}/arquivos`, op, true);
+      let files;
+      try {
+        files = await this.get(`${path}/arquivos`, op, true);
+      } catch (error) {
+        // Termo sem documentos: o PNCP responde 404 na lista e 0 na quantidade.
+        if (
+          error?.code !== 'PNCP_HTTP_ERROR' ||
+          error.details?.upstream_status !== 404 ||
+          integer(await this.get(`${path}/arquivos/quantidade`, op), 'Quantidade de arquivos') !== 0
+        )
+          throw error;
+        files = [];
+      }
       assert(
         files === null || (Array.isArray(files) && files.every(isPlainObject)),
         'INVALID_UPSTREAM',
