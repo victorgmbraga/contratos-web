@@ -6,6 +6,7 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 
 - Nos detalhes de editais, mostra os prazos de recebimento de propostas sem segundos e com a indicação **(horário de Brasília)**, inclusive em links diretos, que antes exibiam só a data. Mantém o ID do critério de julgamento quando o PNCP não informa o nome e oculta **Criado em**, que não tem significado documentado pela fonte.
 - Usa a URL de pesquisa do PNCP sem barra final na aplicação e no diagnóstico.
+- Quando o índice do PNCP não traz o link do documento, o **Link PNCP** passa a apontar para o edital, a ata ou o contrato identificado, em vez da página inicial do portal. O orçamento de JavaScript total sobe de 82 para 83 KiB com gzip, já que o limite anterior não deixava folga.
 - Habilita em atas filtros por partes envolvidas, cancelamento, fim da vigência, sistema de origem, normativo legal, amparo legal e modo de disputa. As colunas **Fim da vigência** e **Cancelada** ganham atalhos para os filtros.
 - Atualiza axe-core para 4.14.1 e as dependências transitivas compatíveis. Remove a substituição de minimatch, já aceito na versão 11 pelo ESLint.
 
