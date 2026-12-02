@@ -198,10 +198,11 @@ export function documentIdentity(raw, url = safeLink(raw.item_url, true)) {
   if (document !== conflictingIdentity) return document;
   fail('INVALID_UPSTREAM', 'Identificadores conflitantes no índice do PNCP.', 502);
 }
-export const project = raw => projectRow(raw, documentIdentity);
-export const projectSearchRow = raw => projectRow(raw, indexedDocumentIdentity);
+export const project = raw => projectRow(raw, documentIdentity, true);
+export const projectCsvRow = raw => projectRow(raw, documentIdentity, false);
+export const projectSearchRow = raw => projectRow(raw, indexedDocumentIdentity, true);
 
-function projectRow(raw, identify) {
+function projectRow(raw, identify, includeRaw) {
   const mapping = {
     id: 'id',
     tipo_documento: 'document_type',
@@ -267,7 +268,11 @@ function projectRow(raw, identify) {
     valor_total_homologado: decimalText(raw.valor_total_homologado),
     tem_resultado: typeof raw.tem_resultado === 'boolean' ? raw.tem_resultado : null,
     link_sistema_origem: conflict ? null : safeLink(raw.link_sistema_origem),
-    url_pncp: conflict ? null : url === 'https://pncp.gov.br/app' && document ? documentPortalLink(document) : url,
+    url_pncp: conflict
+      ? null
+      : url.replace(/\/+$/, '') === 'https://pncp.gov.br/app' && document
+        ? documentPortalLink(document)
+        : url,
     _identity: identity(raw),
     ...(conflict ? { _identity_conflict: true } : {}),
     _purchase:
@@ -276,7 +281,7 @@ function projectRow(raw, identify) {
   });
   // Somente editais consomem o registro bruto no painel; os demais tipos não o transportam.
   if (raw.document_type === 'edital') {
-    result._raw = plain(raw);
+    if (includeRaw) result._raw = plain(raw);
     // Campos que o portal PNCP mostra em cada edital da listagem, disponíveis como colunas opcionais.
     const text = name => {
       const value = raw[name];

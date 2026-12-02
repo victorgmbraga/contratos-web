@@ -15,6 +15,7 @@ import { delay } from './operation.js';
 import { itemNumberKey } from './validation.js';
 export { delay, operation } from './operation.js';
 export const UNPAGED_CACHE_TTL = 30_000;
+export const UNPAGED_CACHE_MAX_BYTES = 10 * 1024 * 1024;
 const MAX_RETRY_AFTER_MS = 300_000;
 const childSequenceFields = {
   termos: 'sequencialTermoContrato',
@@ -327,7 +328,7 @@ export class PncpClient {
           const body = await this.readBody(response, op, signal);
           let result;
           try {
-            result = parse(body);
+            result = parse(body, { maxDepth: 64 });
           } catch {
             fail('INVALID_UPSTREAM', 'PNCP retornou JSON inválido.', 502);
           }
@@ -486,11 +487,15 @@ export class PncpClient {
     return (result || []).map(record => {
       checkSequence(record, 'numeroItem', String(item));
       const projected = projectItemResult(record);
-      const sequence = itemNumberKey(projected.sequencial);
-      if (sequence) {
-        assert(!sequences.has(sequence), 'INVALID_UPSTREAM', 'Resultado homologado duplicado.', 502, {
-          field: 'sequencialResultado'
-        });
+      if (Object.hasOwn(record, 'sequencialResultado') && record.sequencialResultado != null) {
+        const sequence = itemNumberKey(projected.sequencial);
+        assert(
+          sequence && !sequences.has(sequence),
+          'INVALID_UPSTREAM',
+          sequence ? 'Resultado homologado duplicado.' : 'Sequencial de resultado inválido.',
+          502,
+          { field: 'sequencialResultado' }
+        );
         sequences.add(sequence);
       }
       return projected;
@@ -595,12 +600,14 @@ export class PncpClient {
         last_page: Math.max(1, Math.ceil(total / size))
       });
     const cache = unpagedCache ?? this.unpagedCache;
-    let cached = unpaged ? cache.get(path) : undefined;
-    if (cached && !unpagedCache && Date.now() - cached.at >= UNPAGED_CACHE_TTL) {
-      cache.delete(path);
-      cached = undefined;
-    }
+    const purge = () => {
+      const now = Date.now();
+      for (const [key, item] of cache) if (now - item.at >= UNPAGED_CACHE_TTL) cache.delete(key);
+    };
+    if (unpaged && !unpagedCache) purge();
+    const cached = unpaged ? cache.get(path) : undefined;
     let result;
+    const bytesBefore = op.bytes;
     // Contract history counts can underreport even zero; always inspect the requested page.
     if (!cached) {
       const params = new URLSearchParams({ pagina: String(page), tamanhoPagina: String(size) });
@@ -682,8 +689,22 @@ export class PncpClient {
     }
     op.check();
     if (unpaged && !cached) {
-      cache.set(path, { at: Date.now(), data: records });
-      if (!unpagedCache && cache.size > 20) cache.delete(cache.keys().next().value);
+      const bytes = op.bytes - bytesBefore;
+      if (unpagedCache) cache.set(path, { at: Date.now(), data: records, bytes });
+      else {
+        purge();
+        const limit = Math.min(UNPAGED_CACHE_MAX_BYTES, this.config.PNCP_MAX_OPERATION_BYTES);
+        if (!cache.has(path) && bytes <= limit) {
+          cache.set(path, { at: Date.now(), data: records, bytes });
+          let totalBytes = 0;
+          for (const item of cache.values()) totalBytes += item.bytes;
+          while (cache.size > 20 || totalBytes > limit) {
+            const [oldKey, oldItem] = cache.entries().next().value;
+            cache.delete(oldKey);
+            totalBytes -= oldItem.bytes;
+          }
+        }
+      }
     }
     return {
       data: projected,

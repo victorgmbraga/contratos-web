@@ -7,7 +7,7 @@ import {
   validateDetailPage,
   itemNumberKey
 } from './validation.js';
-import { project, projectSearchRow, plain } from './adapter.js';
+import { projectCsvRow, projectSearchRow, plain } from './adapter.js';
 import { operation, delay } from './operation.js';
 import { csvWriter } from './csv.js';
 import { createExportIdentityCheck } from './export-identity.js';
@@ -202,7 +202,7 @@ export class QueryService {
         {},
         true
       );
-      const documents = current.items.map(project);
+      const documents = current.items.map(projectCsvRow);
       documents.forEach(checkIdentity);
       yield { documents, source_total: head.total, page, pages };
       await delay(0, op.signal);
@@ -310,7 +310,7 @@ export class QueryService {
           'O PNCP retornou uma página incompatível com o total e o tamanho solicitado.',
           502
         );
-        const documents = current.items.map(project);
+        const documents = current.items.map(projectCsvRow);
         documents.forEach(createExportIdentityCheck(true));
         for (let offset = 0; offset < documents.length; offset += 25) {
           op.check();

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { project } from '../src/adapter.js';
+import { project, projectCsvRow } from '../src/adapter.js';
+import { validateQuery } from '../src/validation.js';
 import { indexedDocumentFields } from '../src/document-details.js';
 import { demoDocuments, demoAtas, demoContracts, demoFetch } from './demo-fixtures.js';
 import { PncpClient } from '../src/pncp-core.js';
@@ -39,4 +40,22 @@ test('PAYLOAD-03: busca de atas e contratos não envia registro bruto nem o proj
   }
   const editais = await service.execute(query({ document_type: 'edital', size: 10 }));
   assert.ok(editais.data.every(row => row._raw && typeof row._raw === 'object'));
+  // S20: projeção estrita para CSV omite _raw em editais sem afetar a busca nem a exportação JSON completa.
+  assert.equal(Object.hasOwn(projectCsvRow(demoDocuments[0]), '_raw'), false);
+  for await (const page of service.collectPages(
+    validateQuery(query({ document_type: 'edital', size: 10 }), service.config),
+    {
+      check() {},
+      signal: new AbortController().signal,
+      requests: 0,
+      bytes: 0,
+      priority: 'foreground'
+    }
+  )) {
+    assert.ok(page.documents.length > 0);
+    assert.equal(
+      page.documents.some(row => Object.hasOwn(row, '_raw')),
+      false
+    );
+  }
 });

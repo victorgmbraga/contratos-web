@@ -1,7 +1,11 @@
 import { assert, checkKeys } from './errors.js';
 import { isPlainObject, scalarText, validDocumentIdentity } from './adapter.js';
-import { filterCapabilities, reserved, documentStatuses, documentOrders, MAX_QUERY_TEXT } from './schema.js';
+import { filterCapabilities, documentStatuses, documentOrders, MAX_QUERY_TEXT } from './schema.js';
 
+function everyItem(list, check) {
+  for (let i = 0; i < list.length; i++) if (!Object.hasOwn(list, i) || !check(list[i])) return false;
+  return true;
+}
 export function validateDocumentType(type) {
   assert(Object.hasOwn(documentStatuses, type), 'DOCUMENT_TYPE_UNAVAILABLE', 'Escolha edital, ata ou contrato.', 409);
   return type;
@@ -19,7 +23,7 @@ export function validateDomains(type, normatives, field, config) {
       (Array.isArray(normatives) &&
         normatives.length > 0 &&
         normatives.length <= 100 &&
-        normatives.every(n => typeof n === 'string' && /^\d+$/.test(n))),
+        everyItem(normatives, n => typeof n === 'string' && n.length <= 256 && /^\d+$/.test(n))),
     'INVALID_DOMAIN',
     'Normativos devem ser IDs separados por pipe.'
   );
@@ -97,17 +101,16 @@ export function compareDecimal(a, b) {
       : x.i.length - y.i.length;
   return x.neg ? -Math.sign(out) : Math.sign(out);
 }
-export function validateFilters(filters, config, documentType = 'edital') {
+function validateFiltersForCapabilities(filters, caps, documentType = 'edital') {
   assert(isPlainObject(filters), 'INVALID_TYPE', 'pncp_filters deve ser um objeto.');
+  const map = Object.assign(Object.create(null), Object.fromEntries(caps.map(c => [c.name, c])));
   for (const name of Object.keys(filters))
-    assert(!reserved.includes(name), 'RESERVED_PARAMETER', `${name} é reservado ao adaptador.`);
-  const caps = filterCapabilities(config);
+    assert(!map[name]?.reserved, 'RESERVED_PARAMETER', `${name} é reservado ao adaptador.`);
   checkKeys(
     filters,
     caps.filter(c => !c.reserved).map(c => c.name),
     'pncp_filters'
   );
-  const map = Object.fromEntries(caps.map(c => [c.name, c]));
   const out = {};
   for (const [name, value] of Object.entries(filters)) {
     const cap = map[name];
@@ -127,7 +130,8 @@ export function validateFilters(filters, config, documentType = 'edital') {
         Array.isArray(value) &&
           value.length >= 1 &&
           value.length <= 100 &&
-          value.every(
+          everyItem(
+            value,
             v =>
               typeof v === 'string' &&
               v.length > 0 &&
@@ -242,7 +246,10 @@ export function validateFilters(filters, config, documentType = 'edital') {
   }
   return out;
 }
-export function validateQuery(input, config) {
+export function validateFilters(filters, config, documentType = 'edital') {
+  return validateFiltersForCapabilities(filters, filterCapabilities(config), documentType);
+}
+function validateQueryWith(input, caps, statuses, orders, maxQueryText, defaultSize) {
   checkKeys(input, ['api_version', 'document_type', 'q', 'status', 'pncp_filters', 'order', 'page', 'size'], 'query');
   const q = {
     api_version: '2.0',
@@ -252,36 +259,56 @@ export function validateQuery(input, config) {
     pncp_filters: {},
     order: '-data',
     page: 1,
-    size: config.PNCP_PAGE_SIZE,
+    size: defaultSize,
     ...input
   };
   assert(q.api_version === '2.0', 'INCOMPATIBLE_VERSION', 'Use api_version 2.0.');
   assert(
-    typeof q.document_type === 'string' && Object.hasOwn(documentStatuses, q.document_type),
+    typeof q.document_type === 'string' && Object.hasOwn(statuses, q.document_type),
     'DOCUMENT_TYPE_UNAVAILABLE',
     'Escolha editais (edital), atas (ata) ou contratos (contrato).',
     409
   );
   assert(
-    typeof q.q === 'string' && q.q.length <= MAX_QUERY_TEXT,
+    typeof q.q === 'string' && q.q.length <= maxQueryText,
     'INVALID_QUERY_TEXT',
-    `A busca textual permite até ${MAX_QUERY_TEXT.toLocaleString('pt-BR')} caracteres.`
+    `A busca textual permite até ${maxQueryText.toLocaleString('pt-BR')} caracteres.`
   );
   assert(
-    documentStatuses[q.document_type].includes(q.status),
+    statuses[q.document_type].includes(q.status),
     'INVALID_STATUS',
     'Status temporal inválido para o tipo documental.'
   );
   assert(
-    documentOrders[q.document_type].includes(q.order),
+    orders[q.document_type].includes(q.order),
     'INVALID_ORDER',
     'Ordenação não disponível para o tipo documental.'
   );
   assert(Number.isSafeInteger(q.page) && q.page > 0, 'INVALID_PAGE', 'page deve ser inteiro positivo.');
   assert([10, 25, 50, 100].includes(q.size), 'INVALID_SIZE', 'size deve ser 10, 25, 50 ou 100.');
-  q.pncp_filters = validateFilters(q.pncp_filters, config, q.document_type);
+  q.pncp_filters = validateFiltersForCapabilities(q.pncp_filters, caps, q.document_type);
   assert(q.page * q.size <= 10000, 'PAGE_OUT_OF_RANGE', 'Página além da janela de 10000 documentos.', 422, {
     last_page: Math.floor(10000 / q.size)
   });
   return q;
+}
+export function validateQueryForSchema(input, schema, defaultSize = schema.limits.default_page_size) {
+  return validateQueryWith(
+    input,
+    schema.capabilities,
+    schema.statuses_by_document,
+    schema.orders_by_document,
+    schema.limits.max_q_length,
+    defaultSize
+  );
+}
+export function validateQuery(input, config) {
+  return validateQueryWith(
+    input,
+    filterCapabilities(config),
+    documentStatuses,
+    documentOrders,
+    MAX_QUERY_TEXT,
+    config.PNCP_PAGE_SIZE
+  );
 }

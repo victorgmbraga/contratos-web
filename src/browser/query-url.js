@@ -1,5 +1,5 @@
 import { assert } from '../errors.js';
-import { validateQuery } from '../validation.js';
+import { validateQueryForSchema } from '../validation.js';
 
 const controls = { tipos_documento: 'document_type', q: 'q', status: 'status', ordenacao: 'order', pagina: 'page' };
 const filterCapabilities = schema => schema.capabilities.filter(cap => !cap.reserved);
@@ -53,7 +53,7 @@ export function readQueryUrl(href, schema, size = 100) {
     }
     input.pncp_filters[cap.name] = value;
   }
-  return validateQuery(input, { PNCP_PAGE_SIZE: size, PNCP_VALIDATED_FILTERS: '' });
+  return validateQueryForSchema(input, schema, size);
 }
 
 export function writeQueryUrl(href, query, schema) {

@@ -5,7 +5,7 @@ import { parseExactJson as parse } from '../src/exact-json.js';
 import { schema, capabilities, columnsFor } from '../src/schema.js';
 import { project, documentIdentity } from '../src/adapter.js';
 import { projectDocument, controlLink, nativeDocumentPath, indexedDocumentFields } from '../src/document-details.js';
-import { PncpClient } from '../src/pncp-core.js';
+import { PncpClient, UNPAGED_CACHE_TTL } from '../src/pncp-core.js';
 import { QueryService } from '../src/query-core.js';
 import { demoFetch, demoAtas, demoContracts } from './demo-fixtures.js';
 import { config, query, json, service, document } from './helpers.js';
@@ -1198,4 +1198,69 @@ test('A contratação de origem do detalhe nativo da ata precisa coincidir com a
     assert.deepEqual(origin.document, expected, control);
     assert.equal(origin.url, undefined);
   }
+});
+
+test('DOCUMENTS-30: cache de cobranças preserva primeiro snapshot vigente, purga vencidos e limita bytes acumulados', async t => {
+  // S14: duas faltas concorrentes no mesmo contrato — a mais rápida grava 2 itens; a mais lenta (1 item) não sobrescreve.
+  const slow = Promise.withResolvers(),
+    fast = Promise.withResolvers();
+  let calls = 0;
+  const concurrent = fixture(() => (++calls === 1 ? slow.promise : fast.promise));
+  const first = concurrent.service.documentRelated(contract, 'instrumentocobranca', 1, 10);
+  const second = concurrent.service.documentRelated(contract, 'instrumentocobranca', 1, 10);
+  fast.resolve(json([{ sequencialInstrumentoCobranca: 1 }, { sequencialInstrumentoCobranca: 2 }]));
+  assert.equal((await second).total, 2);
+  slow.resolve(json([{ sequencialInstrumentoCobranca: 1 }]));
+  assert.equal((await first).total, 1);
+  assert.equal((await concurrent.service.documentRelated(contract, 'instrumentocobranca', 1, 10)).total, 2);
+  assert.equal(concurrent.requests.length, 2);
+
+  // S16: purga vencidos ao consultar outro contrato e respeita limite acumulado de bytes.
+  let clock = 100_000;
+  t.mock.method(Date, 'now', () => clock);
+  const payload = [{ sequencialInstrumentoCobranca: 1, numeroInstrumentoCobranca: 'x'.repeat(180) }];
+  const bodySize = Buffer.byteLength(JSON.stringify(payload));
+  const bounded = fixture(() => json(payload), { PNCP_MAX_OPERATION_BYTES: bodySize * 2 - 1 });
+  const c1 = { ...contract, sequencial: '1' },
+    c2 = { ...contract, sequencial: '2' },
+    c3 = { ...contract, sequencial: '3' };
+  await bounded.service.documentRelated(c1, 'instrumentocobranca', 1, 10);
+  assert.equal(bounded.client.unpagedCache.size, 1);
+  // Segundo contrato excede o limite acumulado de bytes -> descarta o primeiro.
+  clock += 100;
+  await bounded.service.documentRelated(c2, 'instrumentocobranca', 1, 10);
+  assert.equal(bounded.client.unpagedCache.size, 1);
+  assert(
+    !bounded.client.unpagedCache.has(
+      nativeDocumentPath(c1, bounded.client.config.PNCP_DETAIL_BASE_URL) + '/instrumentocobranca'
+    )
+  );
+  // Ao avançar além do TTL num cache com folga de bytes, a entrada vencida é purgada sem precisar revisitá-la.
+  const expiring = fixture(() => json(payload), { PNCP_MAX_OPERATION_BYTES: bodySize * 10 });
+  await expiring.service.documentRelated(c1, 'instrumentocobranca', 1, 10);
+  assert.equal(expiring.client.unpagedCache.size, 1);
+  clock += UNPAGED_CACHE_TTL + 1;
+  await expiring.service.documentRelated(c3, 'instrumentocobranca', 1, 10);
+  assert.equal(expiring.client.unpagedCache.size, 1);
+  assert(
+    !expiring.client.unpagedCache.has(
+      nativeDocumentPath(c1, expiring.client.config.PNCP_DETAIL_BASE_URL) + '/instrumentocobranca'
+    )
+  );
+  assert(
+    expiring.client.unpagedCache.has(
+      nativeDocumentPath(c3, expiring.client.config.PNCP_DETAIL_BASE_URL) + '/instrumentocobranca'
+    )
+  );
+});
+
+test('DOCUMENTS-29: JSON com aninhamento excessivo falha como INVALID_UPSTREAM e item_url /app/ usa link canônico', async () => {
+  // S17: 65 níveis de aninhamento rejeitados na fronteira do PNCP antes de serializar/clonar.
+  const nested = '{"items":[' + '['.repeat(65) + '1' + ']'.repeat(65) + '],"total":1}';
+  const deep = fixture(() => new Response(nested, { status: 200, headers: { 'content-type': 'application/json' } }));
+  await assert.rejects(deep.service.execute(query()), { code: 'INVALID_UPSTREAM', status: 502 });
+
+  // S18: item_url com barra final na raiz /app/ gera o link canônico do documento.
+  const row = project(document(1, { orgao_cnpj: '01234567000189', item_url: 'https://pncp.gov.br/app/' }));
+  assert.equal(row.url_pncp, 'https://pncp.gov.br/app/editais/01234567000189/2026/1');
 });

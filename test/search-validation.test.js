@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { identity, project } from '../src/adapter.js';
-import { document, service, query, json, csvBytes } from './helpers.js';
+import { validateDomains, validateFilters, validateQuery, validateQueryForSchema } from '../src/validation.js';
+import { schema } from '../src/schema.js';
+import { config, document, service, query, json, csvBytes } from './helpers.js';
 
 test('SEARCH-01: resposta com _doc e document_type=edital funciona em busca e CSV', async () => {
   const s = service([document(1)]);
@@ -152,4 +154,24 @@ test('Busca e CSV comparam os componentes disponíveis quando o índice está in
   assert.equal(consistent._identity_conflict, undefined);
   assert.equal(consistent.url_pncp, `https://pncp.gov.br/app/editais/${cnpj}/2026/0001/`);
   await assert.rejects(s.export(query(), undefined, undefined, { scope: 'page' }), { code: 'INVALID_UPSTREAM' });
+});
+
+test('SEARCH-07: arrays esparsos e normativos acima do limite são rejeitados na validação', () => {
+  const cfg = config(),
+    catalog = schema(cfg);
+  const holeOnly = new Array(1);
+  // eslint-disable-next-line no-sparse-arrays
+  const withHole = [, '1'];
+  for (const sparse of [holeOnly, withHole]) {
+    assert.throws(() => validateFilters({ modalidades: sparse }, cfg), { code: 'INVALID_TYPE' });
+    assert.throws(() => validateQuery(query({ pncp_filters: { modalidades: sparse } }), cfg), {
+      code: 'INVALID_TYPE'
+    });
+    assert.throws(() => validateQueryForSchema(query({ pncp_filters: { modalidades: sparse } }), catalog), {
+      code: 'INVALID_TYPE'
+    });
+    assert.throws(() => validateDomains('edital', sparse, null, cfg), { code: 'INVALID_DOMAIN' });
+  }
+  assert.throws(() => validateDomains('edital', ['1'.repeat(257)], null, cfg), { code: 'INVALID_DOMAIN' });
+  assert.doesNotThrow(() => validateDomains('edital', ['1'.repeat(256)], null, cfg));
 });

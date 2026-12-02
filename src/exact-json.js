@@ -39,7 +39,7 @@ function equalValues(left, right) {
   return true;
 }
 
-export function parseExactJson(text) {
+export function parseExactJson(text, { maxDepth = Infinity } = {}) {
   if (typeof text !== 'string') throw new TypeError('JSON deve ser fornecido como texto.');
   let at = 0,
     result,
@@ -80,6 +80,7 @@ export function parseExactJson(text) {
     whitespace();
     const character = text[at];
     if (character === '{' || character === '[') {
+      if (stack.length >= maxDepth) return invalid();
       at++;
       stack.push({
         value: character === '[' ? [] : {},

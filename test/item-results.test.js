@@ -89,7 +89,12 @@ test('Sequenciais de resultados são únicos sem perder zeros ou precisão na re
   );
   for (const body of [
     '[{"sequencialResultado":1},{"sequencialResultado":"0001"}]',
-    '[{"sequencialResultado":9007199254740993},{"sequencialResultado":"009007199254740993"}]'
+    '[{"sequencialResultado":9007199254740993},{"sequencialResultado":"009007199254740993"}]',
+    '[{"sequencialResultado":"1.0"},{"sequencialResultado":"1.0"}]',
+    '[{"sequencialResultado":"0"}]',
+    '[{"sequencialResultado":"abc"}]',
+    '[{"sequencialResultado":""}]',
+    '[{"sequencialResultado":"   "}]'
   ]) {
     const s = service([], { handler: () => raw(body) });
     await assert.rejects(s.service.itemResults(purchase, 3), {

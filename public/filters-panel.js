@@ -1,4 +1,4 @@
-import { compareDecimal, validateQuery } from '../src/validation.js';
+import { compareDecimal, validateQueryForSchema } from '../src/validation.js';
 import { decimalKind, formatDecimalInput, parseDecimalInput } from './decimal-input.js';
 import { createFilterLabelCache } from '../src/browser/filter-label-cache.js';
 import { createRecentFilterOptions } from '../src/browser/recent-filter-options.js';
@@ -1012,7 +1012,7 @@ export function createFiltersPanel({
     state.draft.q = $('search').value;
     state.draft.status = $('status').value;
     try {
-      const query = validateQuery({ ...state.draft, page: 1 }, { PNCP_VALIDATED_FILTERS: '' });
+      const query = validateQueryForSchema({ ...state.draft, page: 1 }, state.schema);
       const options = filterFields.get('amparos_legais')?.options;
       if (options) mergeDomains({ amparos_legais: options });
       return query;
