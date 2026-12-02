@@ -116,8 +116,12 @@ try {
     await page.getByRole('separator', { name: 'Largura da coluna Título' }).getAttribute('aria-valuenow'),
     '165'
   );
-  const source = await page.getByRole('button', { name: 'Mover coluna Título', exact: true }).boundingBox(),
-    target = await page.getByRole('button', { name: 'Mover coluna Órgão', exact: true }).boundingBox();
+  const titleHeader = page.getByRole('button', { name: 'Mover coluna Título', exact: true }),
+    organHeader = page.getByRole('button', { name: 'Ordenar por Órgão', exact: true });
+  assert.equal(await titleHeader.getAttribute('aria-keyshortcuts'), 'Alt+ArrowLeft Alt+ArrowRight');
+  assert.equal(await organHeader.getAttribute('aria-keyshortcuts'), 'Alt+ArrowLeft Alt+ArrowRight');
+  const source = await titleHeader.boundingBox(),
+    target = await organHeader.boundingBox();
   await page.mouse.move(source.x + 10, source.y + 8);
   await page.mouse.down();
   await page.mouse.move(target.x + 20, target.y + 8, { steps: 8 });
@@ -143,6 +147,30 @@ try {
     await page.getByRole('separator', { name: 'Largura da coluna Título' }).getAttribute('aria-valuenow'),
     '165'
   );
+  // Substituir colunas durante um redimensionamento cancela o gesto sem transferir a largura anterior (S33).
+  const midBox = await page.getByRole('separator', { name: 'Largura da coluna Título' }).boundingBox();
+  await page.mouse.move(midBox.x + midBox.width / 2, midBox.y + midBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(midBox.x + midBox.width / 2 + 40, midBox.y + midBox.height / 2, { steps: 3 });
+  await page.evaluate(() => {
+    tableFixture.instance.setColumns([
+      { field: 'objeto', title: 'Objeto', width: 280, filterable: true },
+      { field: 'orgao', title: 'Órgão', width: 260, filterable: true, native_order: { asc: 'orgao', desc: '-orgao' } },
+      { field: 'titulo', title: 'Título', width: 260 }
+    ]);
+  });
+  await page.mouse.up();
+  assert.equal(
+    await page.getByRole('separator', { name: 'Largura da coluna Título' }).getAttribute('aria-valuenow'),
+    '260'
+  );
+  await page.evaluate(() => {
+    tableFixture.instance.setColumns([
+      { field: 'objeto', title: 'Objeto', width: 280, filterable: true },
+      { field: 'orgao', title: 'Órgão', width: 260, filterable: true, native_order: { asc: 'orgao', desc: '-orgao' } },
+      { field: 'titulo', title: 'Título', width: 165 }
+    ]);
+  });
   const headerBefore = await page.locator('.results-header').boundingBox();
   await page.locator('.results-scroll').evaluate(element => {
     element.scrollTop = 1000;

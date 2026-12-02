@@ -442,6 +442,7 @@ async function interfaceFixture(options = {}) {
     openDocument,
     columnAction,
     focusedField,
+    activeElement: () => dom.activeElement,
     tableColumns,
     request,
     pageChange,
@@ -5331,4 +5332,238 @@ test('DETAIL-FOCUS-RESTORE: restaurar aba move foco da aba ativa e restaurar out
     'test-details-close',
     'Foco vai para controle visível do diálogo em vez de cair no body'
   );
+});
+
+test('FILTERS-RETRY-OPTIONS: retentar UF após resposta parcial ignora cache parcial e habilita o campo', async () => {
+  let upstreamCalls = 0,
+    recovered = false;
+  const ui = await interfaceFixture({
+    itemFetcher: async (url, init) => {
+      if (String(url).includes('/api/search/filters')) {
+        upstreamCalls++;
+        const filters = { modalidades: [{ id: '6', nome: 'Pregão - Eletrônico' }] };
+        if (recovered) filters.ufs = [{ id: 'DF', nome: 'Distrito Federal' }];
+        return Response.json({ filters });
+      }
+      return demoFetch(url, init);
+    }
+  });
+  await ui.nodes.get('filters-button').fire('click');
+  const ufInput = ui.nodes.get('filter-ufs'),
+    ufError = ui.nodes.get('filter-error-ufs');
+  assert.equal(ufInput.disabled, true);
+  assert.equal(ufError.hidden, false);
+  const retry = ufError.children.find(node => node.tagName === 'button');
+  assert(retry, 'Botão Tentar novamente presente para UF ausente');
+
+  recovered = true;
+  const before = upstreamCalls;
+  await retry.fire('click');
+  assert(upstreamCalls > before, 'Retentativa de UF consulta o PNCP novamente em vez de reutilizar cache parcial');
+  assert.equal(ufInput.disabled, false);
+  assert.equal(ufError.hidden, true);
+  ui.nodes.get('filters-dialog').close();
+});
+
+test('FILTERS-MUNICIPALITIES-RECOVERY: reabrir filtros após recuperar catálogo IBGE volta a usar busca local', async () => {
+  let catalogAttempts = 0;
+  const catalogData = JSON.parse(await readFile(municipalityFile, 'utf8'));
+  const municipalities = createMunicipalityCatalog(async () => {
+    catalogAttempts++;
+    if (catalogAttempts === 1) throw new Error('Falha temporária no catálogo');
+    return catalogData;
+  });
+  const ui = await interfaceFixture({
+    municipalityCatalog: municipalities,
+    itemFetcher: (url, init) =>
+      String(url).includes('/suggest')
+        ? Response.json({ items: [{ id: 5300108, nome: 'Brasília - DF' }] })
+        : demoFetch(url, init)
+  });
+  await ui.nodes.get('filters-button').fire('click');
+  const input = ui.nodes.get('filter-municipios');
+  await input.fire('focus');
+  assert(await until(() => catalogAttempts === 1));
+
+  // Sem catálogo local, seleciona Brasília via PNCP e aplica o filtro (o que recarrega o catálogo em resolveLabels).
+  input.value = 'Bra';
+  await input.fire('input');
+  assert(
+    await until(() =>
+      ui.nodes.get('filter-suggestions-municipios').children.some(node => node.dataset?.value === '5300108')
+    ),
+    'Fallback consultou /suggest do PNCP'
+  );
+  assert(ui.suggestRequests.length >= 1);
+  const brasilia = ui.nodes.get('filter-suggestions-municipios').children.find(n => n.dataset?.value === '5300108');
+  await brasilia.fire('click');
+  await ui.nodes.get('apply-filters').fire('click');
+  assert(await until(() => Boolean(municipalities.list)), 'Catálogo IBGE carregou ao resolver rótulos');
+
+  // Reabrir o painel usa a relação local e não consulta mais o PNCP.
+  const suggestsBefore = ui.suggestRequests.length;
+  await ui.nodes.get('filters-button').fire('click');
+  const reopened = ui.nodes.get('filter-municipios');
+  reopened.value = 'Brasília';
+  await reopened.fire('input');
+  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.equal(ui.suggestRequests.length, suggestsBefore, 'Catálogo recuperado não consulta mais /suggest');
+  assert(
+    ui.nodes.get('filter-suggestions-municipios').children.some(n => n.dataset?.value === '5300108'),
+    'Busca local exibe Brasília/DF'
+  );
+  ui.nodes.get('filters-dialog').close();
+});
+
+test('FILTERS-CHIP-FOCUS: remover chip por teclado mantém foco no próximo chip ou no campo e preserva foco ao atualizar rótulo', async () => {
+  let resolveOrg;
+  const ui = await interfaceFixture({
+    queryHandler: async input => {
+      if (input.pncp_filters?.orgaos?.includes('100') && input.size === 10)
+        return await new Promise(done => {
+          resolveOrg = done;
+        });
+      return {
+        api_version: '2.0',
+        request_id: 'r1',
+        document_type: 'edital',
+        source: 'pncp',
+        query: input,
+        data: [],
+        total: 0,
+        page: 1,
+        size: input.size || 100,
+        last_page: 1,
+        last_row: 0,
+        warnings: [],
+        queried_at: new Date().toISOString(),
+        upstream_requests: 1
+      };
+    }
+  });
+  await ui.nodes.get('filters-button').fire('click');
+  const ufInput = ui.nodes.get('filter-ufs');
+  const ufOptions = await ui.options('ufs');
+  assert(ufOptions.length >= 2);
+  await ufOptions[0].fire('click');
+  await ufOptions[1].fire('click');
+
+  const selectedArea = ui.nodes.get('filter-selected-ufs');
+  assert.equal(selectedArea.children.length, 2);
+  const secondKey = selectedArea.children[1].dataset.key;
+  // Foca o primeiro chip e remove -> foco vai para o chip restante.
+  selectedArea.children[0].focus();
+  await selectedArea.children[0].fire('click');
+  assert.equal(selectedArea.children.length, 1);
+  assert.equal(ui.activeElement(), selectedArea.children[0]);
+  assert.equal(selectedArea.children[0].dataset.key, secondKey);
+
+  // Remove o último chip -> foco volta para o campo de UF.
+  await selectedArea.children[0].fire('click');
+  assert.equal(selectedArea.children.length, 0);
+  assert.equal(ui.activeElement(), ufInput);
+  ui.nodes.get('filters-dialog').close();
+
+  // Atualização assíncrona de rótulo preserva o foco no mesmo chip.
+  await ui.browser.visit('https://example.test/contratos-web/?orgaos=100');
+  assert(await until(() => typeof resolveOrg === 'function'));
+  await ui.nodes.get('filters-button').fire('click');
+  const orgArea = ui.nodes.get('filter-selected-orgaos');
+  assert.equal(orgArea.children.length, 1);
+  orgArea.children[0].focus();
+  resolveOrg({
+    api_version: '2.0',
+    request_id: 'r2',
+    document_type: 'edital',
+    source: 'pncp',
+    query: {},
+    data: [{ orgao_id: '100', orgao_nome: 'Órgão Resolvido' }],
+    total: 1,
+    page: 1,
+    size: 10,
+    last_page: 1,
+    last_row: 1,
+    warnings: [],
+    queried_at: new Date().toISOString(),
+    upstream_requests: 1
+  });
+  assert(await until(() => /Órgão Resolvido/.test(orgArea.children[0]?.textContent || '')));
+  assert.equal(ui.activeElement(), orgArea.children[0]);
+  ui.nodes.get('filters-dialog').close();
+});
+
+test('EXPORT-FOCUS-AND-WINDOW-TOOLTIP: exportação desktop preserva foco e tooltip de janela permanece ao passar o ponteiro', async () => {
+  let exportGate = Promise.withResolvers(),
+    queryGate = null;
+  const baseService = service([document(1)]);
+  const ui = await interfaceFixture({
+    exportHandler: () => exportGate.promise,
+    queryHandler: async input => {
+      if (queryGate) await queryGate.promise;
+      return baseService.service.execute(input);
+    }
+  });
+  await ui.request({ page: 1 });
+  const exportAll = ui.nodes.get('export-all-button'),
+    cancelExport = ui.nodes.get('cancel-export-button');
+
+  // Iniciar exportação focado em item do menu desktop move o foco para Cancelar (S37).
+  exportAll.focus();
+  const running = exportAll.fire('click');
+  await tick();
+  assert.equal(cancelExport.hidden, false);
+  assert.equal(ui.focusedField(), 'cancel-export-button');
+
+  // Cancelar enquanto Cancelar está focado devolve o foco para Exportar (S37).
+  await cancelExport.fire('click');
+  assert.equal(cancelExport.hidden, true);
+  assert.equal(ui.focusedField(), 'export-button');
+  exportGate.resolve({ chunks: [], metadata: { exported_rows: 0 } });
+  await running;
+
+  // Voltar para consulta não em cache enquanto Cancelar está focado passa o foco para os controles de busca (S37).
+  exportGate = Promise.withResolvers();
+  exportAll.focus();
+  const runningAgain = exportAll.fire('click');
+  await tick();
+  assert.equal(ui.focusedField(), 'cancel-export-button');
+  queryGate = Promise.withResolvers();
+  const visiting = ui.browser.visit('https://example.test/contratos-web/?q=nova');
+  await tick();
+  assert.equal(cancelExport.hidden, true);
+  assert.equal(ui.focusedField(), 'cancel-button');
+  queryGate.resolve();
+  queryGate = null;
+  await visiting;
+  assert.equal(ui.focusedField(), 'search-button');
+  exportGate.resolve({ chunks: [], metadata: { exported_rows: 0 } });
+  await runningAgain;
+
+  // Tooltip de janela de resultados continua visível quando o ponteiro entra no próprio tooltip (S39).
+  const warning = ui.nodes.get('window-warning'),
+    tooltip = ui.nodes.get('window-warning-tooltip');
+  warning.hidden = false;
+  warning.getBoundingClientRect = () => ({ left: 100, top: 200, width: 20, height: 20, bottom: 220, right: 120 });
+  tooltip.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 60, bottom: 60, right: 200 });
+  tooltip.textContent = 'A janela acessível é de 10000 documentos.';
+  tooltip.style = {};
+  await warning.fire('mouseenter');
+  assert.equal(tooltip.hidden, false);
+  await warning.fire('mouseleave', { relatedTarget: null });
+  await tooltip.fire('mouseenter');
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(tooltip.hidden, false, 'Entrar no tooltip cancela o fechamento agendado');
+  await tooltip.fire('mouseleave', { relatedTarget: null });
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(tooltip.hidden, true, 'Sair do tooltip oculta o aviso após o atraso curto');
+
+  // Foco no marcador + ponteiro sobre o tooltip: blur (ex.: clique para selecionar texto) mantém o aviso até mouseleave (S47).
+  await warning.fire('focus');
+  assert.equal(tooltip.hidden, false);
+  await tooltip.fire('mouseenter');
+  await warning.fire('blur');
+  assert.equal(tooltip.hidden, false, 'Blur não oculta o tooltip enquanto o ponteiro está sobre ele');
+  await tooltip.fire('mouseleave', { relatedTarget: null });
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(tooltip.hidden, true);
 });

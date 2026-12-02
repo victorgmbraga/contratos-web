@@ -87,7 +87,7 @@ export function initializeMobileLayout({ document, window }) {
   panel.addEventListener(
     'click',
     event => {
-      if (event.target.closest('button,a') && !event.target.closest('.select-control')) close();
+      if (event.target.closest('button,a')) close();
     },
     { signal }
   );

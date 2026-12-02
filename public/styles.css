@@ -803,6 +803,13 @@ p {
   border-color: var(--warning-border, #e9d8b6);
   background: var(--warning-bg, #fffaeb);
   color: var(--warning-text, #7c6028);
+  pointer-events: auto;
+}
+.tooltip.warning::before {
+  content: '';
+  position: absolute;
+  inset: -10px 0;
+  z-index: -1;
 }
 .result-actions {
   display: flex;

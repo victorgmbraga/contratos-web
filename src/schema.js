@@ -196,9 +196,6 @@ const previouslyEnabled = [
   ...documentaryEnabled,
   ...itemEnabled
 ];
-export const initialEnabled = argumentsList
-  .filter(a => !reserved.includes(a.name) && (a.context === 'Geral' || /\b[ECA]\b/.test(a.context)))
-  .map(a => a.name);
 export function filterCapabilities(config) {
   const additional = config.PNCP_VALIDATED_FILTERS.split(',')
     .map(s => s.trim())
@@ -230,7 +227,7 @@ export function filterCapabilities(config) {
         : ['E', 'C', 'A', 'P', 'I']
             .filter(k => a.context.split(' ').includes(k))
             .map(k => ({ E: 'edital', C: 'contrato', A: 'ata', P: 'pcaorgao', I: 'irp' })[k]);
-    const enabled = isReserved || initialEnabled.includes(a.name);
+    const enabled = isReserved || a.context === 'Geral' || /\b[ECA]\b/.test(a.context);
     const domain = ['list', 'enum'].includes(type) ? domainAliases[a.name] || a.name : null;
     return {
       ...a,

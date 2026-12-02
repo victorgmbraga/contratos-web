@@ -22,18 +22,10 @@ function validLayout(value) {
 
 /** @param {{window: {readonly localStorage?: StorageLike}, state: {query: Pick<import('../types/contracts.js').SearchQuery, 'document_type'> | null}}} options */
 export function createColumnLayout({ window, state }) {
-  /** @returns {StorageLike | null} */
-  function storageArea() {
-    try {
-      return window.localStorage ?? null;
-    } catch {
-      return null;
-    }
-  }
   /** @param {string} type */
   function clearColumnLayout(type) {
     try {
-      storageArea()?.removeItem(COLUMN_LAYOUT_PREFIX + type);
+      window.localStorage?.removeItem(COLUMN_LAYOUT_PREFIX + type);
     } catch {
       /* O armazenamento pode estar bloqueado. */
     }
@@ -42,7 +34,7 @@ export function createColumnLayout({ window, state }) {
   function readColumnLayout(type) {
     let raw;
     try {
-      raw = storageArea()?.getItem(COLUMN_LAYOUT_PREFIX + type);
+      raw = window.localStorage?.getItem(COLUMN_LAYOUT_PREFIX + type);
     } catch {
       return null;
     }
@@ -67,7 +59,7 @@ export function createColumnLayout({ window, state }) {
     };
     if (!validLayout(layout)) return;
     try {
-      storageArea()?.setItem(COLUMN_LAYOUT_PREFIX + type, JSON.stringify(layout));
+      window.localStorage?.setItem(COLUMN_LAYOUT_PREFIX + type, JSON.stringify(layout));
     } catch {
       /* O layout continua válido nesta página, mesmo sem persistência. */
     }

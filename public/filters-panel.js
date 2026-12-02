@@ -45,7 +45,12 @@ export function createFiltersPanel({
     const type = query.document_type;
     // Municípios usam o código IBGE: o rótulo vem da relação local, sem consultar o PNCP.
     if (municipalities && MUNICIPALITY_FIELDS.some(field => query.pncp_filters[field]?.length))
-      await municipalities.load().catch(() => {});
+      await municipalities.load().then(
+        () => {
+          municipalityCatalogFailed = false;
+        },
+        () => {}
+      );
     for (const source of [rows, null]) {
       for (const [field, idField, nameField] of [
         ['orgaos', 'orgao_id', 'orgao_nome'],
@@ -188,13 +193,16 @@ export function createFiltersPanel({
     if (statusRegion) statusRegion.textContent = active ? summary : '';
     $('clear-draft-filters').disabled = active === 0 && ![...filterFields.values()].some(editor => editor.invalid);
   }
-  function clearDraftFilters() {
-    if (!state.draft) return;
-    const hadNormatives = Boolean(state.draft.pncp_filters.normativos_base?.length);
+  function resetLegal() {
     state.legalAbort?.abort();
     session.next('legal');
     state.legalPending = false;
     state.legalError = false;
+  }
+  function clearDraftFilters() {
+    if (!state.draft) return;
+    const hadNormatives = Boolean(state.draft.pncp_filters.normativos_base?.length);
+    resetLegal();
     if ($('legal-error')) $('legal-error').hidden = true;
     if ($('apply-filters')) $('apply-filters').disabled = false;
     $('filter-validation-error').hidden = true;
@@ -214,10 +222,7 @@ export function createFiltersPanel({
     syncFilterEditor(filterFields.get(name), preserveInput);
     if (name === 'amparos_legais') {
       if (state.legalPending || value !== undefined) return;
-      state.legalAbort?.abort();
-      session.next('legal');
-      state.legalPending = false;
-      state.legalError = false;
+      resetLegal();
       $('apply-filters').disabled = false;
       $('legal-error').hidden = true;
       return;
@@ -273,11 +278,8 @@ export function createFiltersPanel({
   async function openFilters(column = null) {
     stopFilterEditors();
     // Uma falha anterior ao carregar os municípios pode ser tentada de novo a cada abertura.
-    if (!municipalities?.list) municipalityCatalogFailed = false;
-    state.legalAbort?.abort();
-    session.next('legal');
-    state.legalPending = false;
-    state.legalError = false;
+    municipalityCatalogFailed = false;
+    resetLegal();
     $('apply-filters').disabled = false;
     $('legal-error').hidden = true;
     $('filter-validation-error').hidden = true;
@@ -336,7 +338,7 @@ export function createFiltersPanel({
         grid.append(editor.area);
         if (cap.domain && !editor.municipal) {
           const specific =
-            (cap.name === target && cap.domain_kind === 'closed') ||
+            (cap.name === target && cap.domain_kind !== 'suggest') ||
             (cap.name === 'amparos_legais' && state.draft.pncp_filters.normativos_base?.length);
           const shared = cap.domain_source === 'search' && !specific ? base : undefined;
           loads.push(
@@ -799,6 +801,7 @@ export function createFiltersPanel({
     if (!municipalities || municipalities.list) return;
     municipalities.load().then(
       () => {
+        municipalityCatalogFailed = false;
         for (const editor of filterFields.values()) {
           if (!editor.municipal || !currentEditor(editor)) continue;
           editor.selected = editor.selected.map(option => ({
@@ -942,13 +945,15 @@ export function createFiltersPanel({
     button.setAttribute('role', 'option');
     button.setAttribute('aria-label', label);
     button.append(check, el('span', label));
-    button.addEventListener('mousedown', event => event.preventDefault());
     button.addEventListener('click', () => toggleFilterChoice(editor, option));
     editor.choices.push({ option, button, check });
     editor.suggestions.append(button);
   }
   function renderSelectedOptions(editor) {
-    const area = editor.selectedArea;
+    const area = editor.selectedArea,
+      previous = [...area.children],
+      focusedIndex = previous.indexOf(document.activeElement),
+      focusedKey = focusedIndex >= 0 ? previous[focusedIndex].dataset.key : null;
     area.replaceChildren();
     const shown = new Set();
     for (const option of editor.selected) {
@@ -957,6 +962,7 @@ export function createFiltersPanel({
       shown.add(key);
       const button = el('button', option.label + ' ×', 'selected-option');
       button.type = 'button';
+      button.dataset.key = key;
       button.setAttribute('aria-label', `Remover ${option.label} de ${editor.cap.label}`);
       button.addEventListener('click', async () => {
         if (!currentEditor(editor)) return;
@@ -965,6 +971,14 @@ export function createFiltersPanel({
         await setDraftFilter(editor.cap.name, next.length ? next.map(o => o.id) : undefined);
       });
       area.append(button);
+    }
+    if (focusedIndex >= 0) {
+      const buttons = [...area.children],
+        target =
+          buttons.find(button => button.dataset.key === focusedKey) ||
+          buttons[Math.min(focusedIndex, buttons.length - 1)] ||
+          (!editor.input.disabled ? editor.input : null);
+      target?.focus({ preventScroll: true });
     }
   }
   function searchFilterFields() {
@@ -1034,19 +1048,13 @@ export function createFiltersPanel({
   // Descarta rascunho, domínios e consultas pendentes deste painel (troca de consulta ou de tipo).
   function resetFilters() {
     stopFilterEditors();
-    state.legalAbort?.abort();
-    session.next('legal');
-    state.legalPending = false;
-    state.legalError = false;
+    resetLegal();
     state.domains = {};
     state.draft = null;
   }
   function onDialogClose() {
     stopFilterEditors();
-    state.legalAbort?.abort();
-    session.next('legal');
-    state.legalPending = false;
-    state.legalError = false;
+    resetLegal();
   }
   let lastWidth = window.innerWidth;
   $('filter-search').addEventListener('input', searchFilterFields);
@@ -1068,13 +1076,10 @@ export function createFiltersPanel({
   });
   return {
     open: openFilters,
-    stop: stopFilterEditors,
     reset: resetFilters,
     mergeDomains,
     optionLabel,
     resolveLabels,
-    closeDropdown: closeFilterDropdown,
-    positionDropdown: positionFilterDropdown,
     renderStatuses: renderFilterStatuses,
     setDraftFilter,
     clearDraft: clearDraftFilters,

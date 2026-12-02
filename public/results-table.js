@@ -479,7 +479,8 @@ export function createResultsTable({
       label.tabIndex = 0;
       label.dataset.field = column.field;
       label.setAttribute('role', 'button');
-      label.setAttribute('aria-label', `Mover coluna ${column.title}`);
+      label.setAttribute('aria-label', `${column.native_order ? 'Ordenar por' : 'Mover coluna'} ${column.title}`);
+      label.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
       label.title = `${column.title} · Alt + ←/→ para mover`;
       label.addEventListener('pointerdown', event => startGesture(event, column, false));
       label.addEventListener('keydown', event => {
@@ -567,6 +568,7 @@ export function createResultsTable({
   }
   const api = {
     setColumns(columns) {
+      finishGesture(true);
       fields = columns.map(column => ({
         ...column,
         visible: column.visible !== false,
@@ -625,15 +627,7 @@ export function createResultsTable({
       scroll.scrollLeft = 0;
       hideFilterTooltip();
       closeMenu();
-      if (mobile?.matches && view === 'cards') {
-        if (rowViews.length) {
-          body.replaceChildren();
-          rowViews = [];
-          rowsDirty = true;
-        }
-        renderCards();
-      } else if (rowsDirty) renderRows();
-      else renderCards();
+      syncViewport();
     },
     destroy() {
       if (destroyed) return;

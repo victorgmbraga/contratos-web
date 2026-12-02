@@ -609,6 +609,34 @@ try {
   await page.locator('#window-warning').hover();
   await page.locator('#window-warning-tooltip').waitFor({ state: 'visible' });
   assert.match(await page.locator('#window-warning-tooltip').innerText(), /janela acessível é de 10000 documentos/);
+  // Atravessar lentamente a folga de 8 px até o tooltip mantém o aviso visível (S39).
+  const warningBox = await page.locator('#window-warning').boundingBox(),
+    tooltipBox = await page.locator('#window-warning-tooltip').boundingBox();
+  const gapX = warningBox.x + warningBox.width / 2,
+    gapY =
+      tooltipBox.y + tooltipBox.height <= warningBox.y
+        ? (tooltipBox.y + tooltipBox.height + warningBox.y) / 2
+        : (warningBox.y + warningBox.height + tooltipBox.y) / 2;
+  await page.mouse.move(gapX, gapY);
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#window-warning-tooltip').isVisible(), true);
+  await page.locator('#window-warning-tooltip').hover();
+  await page.waitForTimeout(250);
+  assert.equal(await page.locator('#window-warning-tooltip').isVisible(), true);
+  await page.mouse.move(10, 10);
+  await page.locator('#window-warning-tooltip').waitFor({ state: 'hidden' });
+  // Quando o foco abre o aviso, pressionar e arrastar no texto do tooltip não o fecha no blur (S47).
+  await page.locator('#window-warning').focus();
+  await page.locator('#window-warning-tooltip').waitFor({ state: 'visible' });
+  const focusedBox = await page.locator('#window-warning-tooltip').boundingBox();
+  await page.mouse.move(focusedBox.x + 14, focusedBox.y + focusedBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(focusedBox.x + 120, focusedBox.y + focusedBox.height / 2, { steps: 4 });
+  await page.mouse.up();
+  assert.equal(await page.locator('#window-warning-tooltip').isVisible(), true);
+  assert((await page.evaluate(() => window.getSelection()?.toString().trim().length || 0)) > 0);
+  await page.mouse.move(10, 10);
+  await page.locator('#window-warning-tooltip').waitFor({ state: 'hidden' });
   check('Total real e limite em tooltip');
   for (const [action, label] of [
     ['first', 'Primeira página'],

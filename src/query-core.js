@@ -343,7 +343,8 @@ export class QueryService {
     validateDomains(type, normatives, field, this.config);
     const op = operation(this.config, signal, requestId, priority);
     try {
-      const cap = field && filterCapabilities(this.config).find(c => c.name === field && c.domain_kind === 'closed');
+      const cap =
+        field && filterCapabilities(this.config).find(c => c.name === field && c.domain && c.domain_kind !== 'suggest');
       return {
         ...(await this.validatedDomains(type, normatives, op, field, cap ? [[cap.domain]] : [])),
         request_id: op.id,

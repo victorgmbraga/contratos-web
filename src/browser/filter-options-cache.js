@@ -168,7 +168,7 @@ export function createFilterOptionsCache(
     const key =
       prefix +
       encodeURIComponent(JSON.stringify(provider === 'search' ? [provider, type, selected] : [provider, field]));
-    const domain = priority === 'foreground' && cap?.domain_kind === 'closed' && cap.domain;
+    const domain = priority === 'foreground' && cap && cap.domain_kind !== 'suggest' && cap.domain;
     return {
       key,
       domain,

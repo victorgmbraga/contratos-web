@@ -206,11 +206,24 @@ try {
   let cancelledDownloads = 0;
   const observeDownload = () => cancelledDownloads++;
   page.on('download', observeDownload);
-  await exportCsv();
+  await page.locator('#export-button').focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.id === 'export-all-button');
+  await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.querySelector('#notice').textContent.includes('Coletando'));
   assert(await page.locator('#cancel-export-button').isVisible());
-  await page.locator('#cancel-export-button').click();
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.id),
+    'cancel-export-button',
+    'Iniciar exportação por teclado no desktop move o foco para Cancelar (S37)'
+  );
+  await page.keyboard.press('Enter');
   await page.waitForFunction(() => !document.querySelector('#export-button').disabled);
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.id),
+    'export-button',
+    'Cancelar exportação focada no desktop devolve o foco para Exportar (S37)'
+  );
   await page.waitForTimeout(600);
   assert.equal(cancelledDownloads, 0);
   assert.match(await page.locator('#notice').innerText(), /Exportação cancelada/);

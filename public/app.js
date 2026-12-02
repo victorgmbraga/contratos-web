@@ -261,9 +261,12 @@ export function createApplicationUI(
     if (exportMenuOpen()) menu.hidePopover();
     $('export-button').setAttribute('aria-expanded', 'false');
   }
+  function exportTrigger() {
+    return isMobileViewport() ? $('more-actions-button') : $('export-button');
+  }
   function positionExportMenu() {
     const menu = $('export-menu'),
-      anchor = isMobileViewport() ? $('more-actions-button') : $('export-button');
+      anchor = exportTrigger();
     if (!menu || !anchor) return;
     const anchorRect = anchor.getBoundingClientRect(),
       viewportWidth = window.innerWidth;
@@ -279,38 +282,53 @@ export function createApplicationUI(
     );
   }
   function updateExportButton() {
+    const exportButton = $('export-button'),
+      cancelButton = $('cancel-export-button'),
+      allButton = $('export-all-button'),
+      pageButton = $('export-page-button'),
+      fullButton = $('export-full-button'),
+      mobileAll = $('mobile-export-all-button'),
+      mobilePage = $('mobile-export-page-button'),
+      mobileFull = $('mobile-export-full-button'),
+      desktop = !cancelButton.closest?.('#more-actions'),
+      exportHadFocus = [exportButton, allButton, pageButton, fullButton].includes(document.activeElement),
+      cancelHadFocus = document.activeElement === cancelButton;
     const busy = !!state.exportAbort,
       ready = ['success', 'empty'].includes(state.status),
       hasPage = !!state.lastResult?.data?.length,
       total = state.lastResult?.total ?? 0,
       fullReady = ready && total > 0 && total <= FULL_EXPORT_LIMIT;
-    $('export-button').disabled = busy || !ready;
-    $('export-full-button').disabled = busy || !fullReady;
-    $('mobile-export-full-button').disabled = busy || !fullReady;
-    $('mobile-export-full-button').setAttribute('aria-busy', String(busy));
-    $('export-all-button').disabled = busy || !ready;
-    $('export-page-button').disabled = busy || !ready || !hasPage;
-    $('mobile-export-all-button').disabled = busy || !ready;
-    $('mobile-export-page-button').disabled = busy || !ready || !hasPage;
-    $('export-button').setAttribute('aria-busy', String(busy));
-    $('mobile-export-all-button').setAttribute('aria-busy', String(busy));
-    $('mobile-export-page-button').setAttribute('aria-busy', String(busy));
-    $('cancel-export-button').hidden = !busy;
-    if (!busy) $('cancel-export-button-tooltip').hidden = true;
+    exportButton.disabled = allButton.disabled = mobileAll.disabled = busy || !ready;
+    fullButton.disabled = mobileFull.disabled = busy || !fullReady;
+    pageButton.disabled = mobilePage.disabled = busy || !ready || !hasPage;
+    for (const button of [exportButton, mobileAll, mobilePage, mobileFull])
+      button.setAttribute('aria-busy', String(busy));
+    cancelButton.hidden = !busy;
+    const cancelTip = $('cancel-export-button-tooltip'),
+      exportTip = $('export-button-tooltip');
+    if (!busy) cancelTip.hidden = true;
     const cancelLabel = busy && exportFull ? 'Cancelar exportação' : 'Cancelar CSV';
-    $('cancel-export-button').setAttribute('aria-label', cancelLabel);
-    $('cancel-export-button-tooltip').textContent = cancelLabel;
-    $('export-button-tooltip').textContent = busy
+    cancelButton.setAttribute('aria-label', cancelLabel);
+    cancelTip.textContent = cancelLabel;
+    exportTip.textContent = busy
       ? exportFull
         ? 'Gerando exportação completa…'
         : 'Consultando e gerando CSV…'
       : 'Exportar';
-    if (busy) $('export-button-tooltip').hidden = true;
-    $('export-button').setAttribute(
+    if (busy) exportTip.hidden = true;
+    exportButton.setAttribute(
       'aria-label',
       busy ? (exportFull ? 'Gerando exportação completa' : 'Gerando CSV') : 'Exportar'
     );
     if (busy || !ready) closeExportMenu();
+    if (busy && desktop && exportHadFocus) cancelButton.focus({ preventScroll: true });
+    else if (!busy && desktop && cancelHadFocus) {
+      if (!exportButton.disabled) exportButton.focus({ preventScroll: true });
+      else if (state.status === 'loading') {
+        searchFocusReturn = true;
+        $('cancel-button').focus({ preventScroll: true });
+      } else if (!$('search-button').hidden) $('search-button').focus({ preventScroll: true });
+    }
   }
   function status(value) {
     const searchHadFocus = document.activeElement === $('search-button'),
@@ -944,18 +962,16 @@ export function createApplicationUI(
     $('mobile-export-page-button').addEventListener('click', () => exportCsv('page'));
     $('mobile-export-full-button').addEventListener('click', () => exportFullJson());
     const exportMenu = $('export-menu');
-    $('export-all-button').addEventListener('click', () => {
-      closeExportMenu();
-      return exportCsv();
-    });
-    $('export-page-button').addEventListener('click', () => {
-      closeExportMenu();
-      return exportCsv('page');
-    });
-    $('export-full-button').addEventListener('click', () => {
-      closeExportMenu();
-      return exportFullJson();
-    });
+    for (const [id, run] of Object.entries({
+      'export-all-button': () => exportCsv(),
+      'export-page-button': () => exportCsv('page'),
+      'export-full-button': () => exportFullJson()
+    }))
+      $(id).addEventListener('click', () => {
+        const result = run();
+        closeExportMenu();
+        return result;
+      });
     $('export-button').addEventListener('keydown', event => {
       if (!['ArrowDown', 'ArrowUp'].includes(event.key) || $('export-button').disabled || exportMenuOpen()) return;
       event.preventDefault();
@@ -974,7 +990,7 @@ export function createApplicationUI(
         positionExportMenu();
         enabledExportOptions()[0]?.focus({ preventScroll: true });
       } else if (document.activeElement === document.body || exportMenu.contains?.(document.activeElement)) {
-        const trigger = isMobileViewport() ? $('more-actions-button') : $('export-button');
+        const trigger = exportTrigger();
         if (trigger && !trigger.disabled) trigger.focus({ preventScroll: true });
       }
     });
@@ -1001,7 +1017,7 @@ export function createApplicationUI(
       } else if (event.key === 'Escape') {
         event.preventDefault();
         closeExportMenu();
-        const trigger = isMobileViewport() ? $('more-actions-button') : $('export-button');
+        const trigger = exportTrigger();
         if (trigger && !trigger.disabled) trigger.focus({ preventScroll: true });
       } else if (event.key === 'Tab') closeExportMenu();
     });
@@ -1023,7 +1039,10 @@ export function createApplicationUI(
       /** @type {any} */ (event.target).scrollIntoView({ block: 'nearest', inline: 'nearest' })
     );
     $('filters-button').addEventListener('click', () => filters.open());
-    $('columns-button').addEventListener('click', () => openDialog('columns-dialog'));
+    $('columns-button').addEventListener('click', () => {
+      if ($('more-actions')?.contains?.($('columns-button'))) $('more-actions-button')?.focus({ preventScroll: true });
+      openDialog('columns-dialog');
+    });
     $('refresh-button').addEventListener('click', refreshResults);
     $('retry-button').addEventListener('click', () => {
       const page = Number($('retry-button').dataset.page);
@@ -1071,10 +1090,7 @@ export function createApplicationUI(
     });
     for (const id of toolbarButtonIds) tooltips.bindTooltip($(id), $(`${id}-tooltip`));
     tooltips.bindTooltip($('repository-link'), $('repository-link-tooltip'));
-    $('window-warning').addEventListener('mouseenter', tooltips.showWindowTooltip);
-    $('window-warning').addEventListener('mouseleave', tooltips.hideWindowTooltip);
-    $('window-warning').addEventListener('focus', tooltips.showWindowTooltip);
-    $('window-warning').addEventListener('blur', tooltips.hideWindowTooltip);
+    tooltips.bindWindowTooltip();
     window.addEventListener('resize', tooltips.hideTooltips);
     window.addEventListener('popstate', () => tableReady && restoreQueryUrl());
     window.addEventListener('online', updateOnlineStatus);

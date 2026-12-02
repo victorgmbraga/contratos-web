@@ -661,3 +661,28 @@ test('OPTIONS-19: cancelamento remove trabalho enfileirado sem leitores, revalid
   await bounded.cache.get({ type: 'edital', field: 'amparos_legais', normatives: ['1'] });
   assert.equal(bounded.calls.length, 66);
 });
+
+test('OPTIONS-20: retentativa em primeiro plano exige domínio também para campos de opções como UF', async () => {
+  let recovered = false;
+  const f = fixture({
+    storage: null,
+    handler: () =>
+      recovered
+        ? { filters: { modalidades: [{ id: '6', label: 'Pregão' }], ufs: [{ id: 'DF', label: 'Distrito Federal' }] } }
+        : { filters: { modalidades: [{ id: '6', label: 'Pregão' }] } }
+  });
+  const partial = await f.cache.get({ type: 'edital' }, { priority: 'foreground' });
+  assert.equal(partial.filters.ufs, undefined);
+  assert.equal(f.calls.length, 1);
+
+  recovered = true;
+  const retried = await f.cache.get({ type: 'edital', field: 'ufs' }, { priority: 'foreground' });
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.calls[1].field, 'ufs');
+  assert.deepEqual(retried.filters.ufs, [{ id: 'DF', label: 'Distrito Federal' }]);
+
+  // Depois de recuperado, nova leitura em primeiro plano reutiliza o cache sem nova chamada.
+  const cached = await f.cache.get({ type: 'edital', field: 'ufs' }, { priority: 'foreground' });
+  assert.equal(f.calls.length, 2);
+  assert.deepEqual(cached.filters.ufs, [{ id: 'DF', label: 'Distrito Federal' }]);
+});

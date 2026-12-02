@@ -48,8 +48,8 @@ export function searchMunicipalities(list, query, { ufs = [], limit = MUNICIPALI
     else if (item.id.startsWith(text)) rank = 0;
     else {
       const withUf = `${item.text} ${item.uf.toLowerCase()}`;
-      if (item.text.startsWith(text) || withUf.startsWith(text)) rank = 0;
-      else if (item.text.includes(' ' + text) || withUf.includes(' ' + text)) rank = 1;
+      if (withUf.startsWith(text)) rank = 0;
+      else if (withUf.includes(' ' + text)) rank = 1;
       else if (withUf.includes(text)) rank = 2;
       else rank = -1;
     }

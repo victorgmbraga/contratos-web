@@ -7,8 +7,23 @@ export function isClosingDialogHover(event) {
 
 export function createTooltips({ window, state, $: getElementById, toolbarButtonIds }) {
   const $ = getElementById;
+  let windowTimer = 0,
+    windowHovered = false;
+  function cancelWindowHide() {
+    clearTimeout(windowTimer);
+    windowTimer = 0;
+  }
   function hideWindowTooltip() {
+    cancelWindowHide();
+    windowHovered = false;
     $('window-warning-tooltip').hidden = true;
+  }
+  function scheduleWindowHide(event) {
+    const marker = $('window-warning'),
+      tooltip = $('window-warning-tooltip');
+    if ([marker, tooltip].includes(event?.relatedTarget) || marker.matches?.(':focus')) return;
+    cancelWindowHide();
+    windowTimer = setTimeout(hideWindowTooltip, 150);
   }
   function hideTooltips() {
     hideWindowTooltip();
@@ -48,7 +63,26 @@ export function createTooltips({ window, state, $: getElementById, toolbarButton
     tooltip.style.top = `${Math.max(gap, top)}px`;
   }
   function showWindowTooltip() {
+    cancelWindowHide();
     if (state.status !== 'loading') showTooltip($('window-warning'), $('window-warning-tooltip'));
   }
-  return { bindTooltip, hideTooltips, hideWindowTooltip, showWindowTooltip, positionTooltip };
+  function bindWindowTooltip() {
+    const marker = $('window-warning'),
+      tooltip = $('window-warning-tooltip');
+    marker.addEventListener('mouseenter', showWindowTooltip);
+    marker.addEventListener('mouseleave', scheduleWindowHide);
+    marker.addEventListener('focus', showWindowTooltip);
+    marker.addEventListener('blur', () => {
+      if (!windowHovered && !tooltip.matches?.(':hover')) hideWindowTooltip();
+    });
+    tooltip.addEventListener('mouseenter', () => {
+      windowHovered = true;
+      cancelWindowHide();
+    });
+    tooltip.addEventListener('mouseleave', event => {
+      windowHovered = false;
+      scheduleWindowHide(event);
+    });
+  }
+  return { bindTooltip, bindWindowTooltip, hideTooltips, hideWindowTooltip, positionTooltip };
 }

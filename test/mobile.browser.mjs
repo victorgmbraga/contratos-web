@@ -320,7 +320,25 @@ try {
   await more();
   await page.locator('#columns-button').click();
   await page.locator('#column-list label').filter({ hasText: 'CNPJ do órgão' }).locator('input').check();
-  await page.locator('#columns-dialog .close-dialog').click();
+  await page.keyboard.press('Escape');
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.id),
+    'more-actions-button',
+    'Fechar Colunas com Escape no mobile devolve o foco ao botão Mais ações (S36)'
+  );
+  // Abrir Filtros enquanto Mais ações segue aberto devolve o foco a Filtros, não a Mais ações (S46).
+  await page.keyboard.press('Enter');
+  await page.locator('#more-actions').waitFor({ state: 'visible' });
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'filters-button');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('#filters-dialog')?.open === true);
+  await page.keyboard.press('Escape');
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.id),
+    'filters-button',
+    'Fechar Filtros com Escape devolve o foco ao botão Filtros mesmo com Mais ações aberto antes (S46)'
+  );
   assert.equal(await page.locator('.results-col[data-field="orgao_cnpj"]').count(), 1);
   await more();
   assert.equal(await page.locator('#mobile-view-button').getAttribute('aria-label'), 'Ver como cartões');
