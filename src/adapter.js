@@ -267,7 +267,7 @@ function projectRow(raw, identify) {
     valor_total_homologado: decimalText(raw.valor_total_homologado),
     tem_resultado: typeof raw.tem_resultado === 'boolean' ? raw.tem_resultado : null,
     link_sistema_origem: conflict ? null : safeLink(raw.link_sistema_origem),
-    url_pncp: conflict ? null : url,
+    url_pncp: conflict ? null : url === 'https://pncp.gov.br/app' && document ? documentPortalLink(document) : url,
     _identity: identity(raw),
     ...(conflict ? { _identity_conflict: true } : {}),
     _purchase:

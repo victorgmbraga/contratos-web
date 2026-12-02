@@ -78,6 +78,7 @@ test('DOCUMENTS-02: a ata conserva sequenciais distintos e nunca deriva identifi
   assert.deepEqual(row._document, ata);
   assert.equal(row._purchase, null);
   assert.equal(row.url_pncp, 'https://pncp.gov.br/app/atas/01234567000189/2025/57/9');
+  assert.equal(project({ ...raw, item_url: null }).url_pncp, 'https://pncp.gov.br/app/atas/01234567000189/2025/57/9');
   assert.equal(row.cancelado, false);
   for (const name of ['orgao_cnpj', 'ano', 'numero_sequencial', 'numero_sequencial_compra_ata'])
     assert.equal(documentIdentity({ ...raw, [name]: null }), null);
