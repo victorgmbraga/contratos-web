@@ -68,10 +68,16 @@ export function renderItemResults(el, results, estimated) {
     ].filter(Boolean);
     if (cancelled)
       notes.push(
-        `Cancelado em ${date(result.data_cancelamento)}${result.motivo_cancelamento ? `: ${result.motivo_cancelamento}` : ''}`
+        // O PNCP usa 0001-01-01 como data vazia.
+        `Cancelado${/^0001-/.test(result.data_cancelamento) ? '' : ` em ${date(result.data_cancelamento)}`}${result.motivo_cancelamento ? `: ${result.motivo_cancelamento}` : ''}`
       );
     if (notes.length) entry.append(el('p', notes.join(' · '), 'item-meta'));
-    const difference = differenceText(result.valor_unitario_homologado, estimated);
+    // Em julgamento por maior desconto, o resultado traz o percentual e valores zerados.
+    const discount = Number(result.percentual_desconto),
+      difference =
+        discount && !Number(result.valor_unitario_homologado)
+          ? null
+          : differenceText(result.valor_unitario_homologado, estimated);
     const values = el('dl', undefined, 'item-values item-result-values');
     for (const [label, value] of [
       ['Valor unitário homologado', price(result.valor_unitario_homologado)],
@@ -79,6 +85,7 @@ export function renderItemResults(el, results, estimated) {
       ['Valor total homologado', price(result.valor_total_homologado)],
       ['Data do resultado', result.data_resultado ? date(result.data_resultado) : '—'],
       ['Comparação com o estimado', difference ?? '—'],
+      ...(discount ? [['Desconto homologado', `${quantity(result.percentual_desconto)}%`]] : []),
       ...(result.moeda_estrangeira
         ? [[`Valor em ${result.moeda_estrangeira}`, quantity(result.valor_nominal_moeda_estrangeira)]]
         : [])

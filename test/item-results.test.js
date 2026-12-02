@@ -160,4 +160,27 @@ test('RESULTS-04: preço, diferença para o estimado e fornecedor como exibidos'
   const fields = tinyDifference.children[0].children.find(child => child.tag === 'dl').children;
   const comparison = fields.find(field => field.children[0].textContent === 'Comparação com o estimado');
   assert.equal(comparison.children[1].textContent, 'Menos de 0,1% abaixo do estimado');
+  // Maior desconto: o percentual homologado aparece; a data vazia do PNCP (0001-01-01) não.
+  const [discount] = renderItemResults(
+    el,
+    [
+      {
+        percentual_desconto: '1.2300',
+        valor_unitario_homologado: '0.0000',
+        data_cancelamento: '0001-01-01T00:00:00',
+        motivo_cancelamento: 'Erro'
+      }
+    ],
+    '100.00'
+  ).children;
+  const discountFields = discount.children.find(child => child.tag === 'dl').children;
+  assert.equal(
+    discountFields.find(field => field.children[0].textContent === 'Desconto homologado').children[1].textContent,
+    '1,23%'
+  );
+  assert.equal(
+    discountFields.find(field => field.children[0].textContent === 'Comparação com o estimado').children[1].textContent,
+    '—'
+  );
+  assert(discount.children.some(child => child.textContent === 'Cancelado: Erro'));
 });
