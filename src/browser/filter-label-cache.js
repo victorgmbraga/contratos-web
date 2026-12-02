@@ -36,7 +36,10 @@ export function createFilterLabelCache(getStorage = () => globalThis.localStorag
         if (!Array.isArray(entry) || entry.length !== 2 || !validEntry(entry[0], entry[1]))
           throw new Error('Rótulo inválido');
       }
-      for (const [key, label] of entries) labels.set(key, label);
+      for (const [key, label] of entries) {
+        labels.delete(key);
+        labels.set(key, label);
+      }
     } catch {
       try {
         storage.removeItem?.(FILTER_LABELS_KEY);

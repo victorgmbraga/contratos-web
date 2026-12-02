@@ -175,7 +175,8 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
   }
   async function pages(entry, identity, resource) {
     const probeHistory = identity.type === 'contrato' && resource === 'historico';
-    const records = [];
+    const records = [],
+      unpagedCache = new Map();
     let mode, total;
     for (let page = 1; page <= MAX_PAGES; page++) {
       let result;
@@ -188,7 +189,8 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
           signal,
           nextId(),
           mode,
-          budget
+          budget,
+          unpagedCache
         );
       } catch (error) {
         if (

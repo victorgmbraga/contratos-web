@@ -77,3 +77,17 @@ test('FILTER-LABELS-04: limita o histórico aos mil rótulos mais recentes e ign
   assert.equal(quota.get(key('1')), 'Novo');
   assert.equal(quota.get(key('2')), 'Outro');
 });
+
+test('FILTER-LABELS-05: preserva ordem de recência atualizada por outra aba no limite de mil rótulos', () => {
+  const storage = memoryStorage(),
+    tab1 = createFilterLabelCache(() => storage),
+    tab2 = createFilterLabelCache(() => storage);
+  for (let i = 0; i < 1000; i++) tab1.set(key(String(i)), 'Nome ' + i);
+  // Aba 2 renova a entrada 0 (mais antiga na aba 1), movendo-a para o fim da fila persistida.
+  tab2.set(key('0'), 'Nome 0 renovado');
+  // Aba 1 adiciona a 1001ª entrada: deve descartar a entrada 1, preservando a 0 recém-renovada.
+  tab1.set(key('1000'), 'Nome 1000');
+  assert.equal(tab1.get(key('0')), 'Nome 0 renovado');
+  assert.equal(tab1.get(key('1')), undefined);
+  assert.equal(tab1.get(key('1000')), 'Nome 1000');
+});

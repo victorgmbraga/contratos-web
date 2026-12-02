@@ -574,7 +574,7 @@ export class PncpClient {
     );
     return projectDocument(document.type, record);
   }
-  async documentRelatedPage(document, resource, page, size, op, paginationMode) {
+  async documentRelatedPage(document, resource, page, size, op, paginationMode, unpagedCache = undefined) {
     assert(
       documentResources[document.type]?.includes(resource),
       'NOT_FOUND',
@@ -594,9 +594,10 @@ export class PncpClient {
       assert(page <= Math.max(1, Math.ceil(total / size)), 'PAGE_OUT_OF_RANGE', 'Página além da listagem atual.', 422, {
         last_page: Math.max(1, Math.ceil(total / size))
       });
-    let cached = unpaged ? this.unpagedCache.get(path) : undefined;
-    if (cached && Date.now() - cached.at >= UNPAGED_CACHE_TTL) {
-      this.unpagedCache.delete(path);
+    const cache = unpagedCache ?? this.unpagedCache;
+    let cached = unpaged ? cache.get(path) : undefined;
+    if (cached && !unpagedCache && Date.now() - cached.at >= UNPAGED_CACHE_TTL) {
+      cache.delete(path);
       cached = undefined;
     }
     let result;
@@ -676,13 +677,13 @@ export class PncpClient {
         return projectRelated(resource, record, document);
       });
     } catch (error) {
-      if (cached) this.unpagedCache.delete(path);
+      if (cached) cache.delete(path);
       throw error;
     }
     op.check();
     if (unpaged && !cached) {
-      this.unpagedCache.set(path, { at: Date.now(), data: records });
-      if (this.unpagedCache.size > 20) this.unpagedCache.delete(this.unpagedCache.keys().next().value);
+      cache.set(path, { at: Date.now(), data: records });
+      if (!unpagedCache && cache.size > 20) cache.delete(cache.keys().next().value);
     }
     return {
       data: projected,

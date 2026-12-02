@@ -746,6 +746,46 @@ test('BROWSER-32: loader de configuração tenta novamente após falha, signal c
   flakyWorkers[0].reply(flakyWorkers[0].sent.at(-1).id, { recovered: true });
   assert.deepEqual(await recovered, { recovered: true });
   flaky.close();
+
+  // Configuração travada é abortada ao expirar o startupTimeout e recarregada na tentativa seguinte.
+  let stalledAttempts = 0,
+    firstSignal;
+  const stalledWorkers = [];
+  const stalled = createWorkerService(
+    ({ signal }) => {
+      if (++stalledAttempts === 1) {
+        firstSignal = signal;
+        return new Promise(() => {});
+      }
+      return {};
+    },
+    {
+      startupTimeout: 15,
+      workerFactory: () => {
+        const w = new FakeWorker();
+        stalledWorkers.push(w);
+        return w;
+      }
+    }
+  );
+  try {
+    await assert.rejects(stalled.call('schema'), e => e.code === 'WORKER_TIMEOUT');
+    assert.equal(firstSignal.aborted, true);
+    const retry = stalled.call('schema');
+    await delay(0);
+    stalledWorkers.at(-1).reply(stalledWorkers.at(-1).sent.at(-1).id, { ok: 'recovered' });
+    assert.deepEqual(await retry, { ok: 'recovered' });
+    assert.equal(stalledAttempts, 2);
+    // Após carregar com sucesso, nova falha do Worker reutiliza a configuração carregada.
+    stalledWorkers.at(-1).dispatchEvent(new Event('error'));
+    const reused = stalled.call('schema');
+    await delay(0);
+    stalledWorkers.at(-1).reply(stalledWorkers.at(-1).sent.at(-1).id, { ok: 'reused' });
+    assert.deepEqual(await reused, { ok: 'reused' });
+    assert.equal(stalledAttempts, 2);
+  } finally {
+    stalled.close();
+  }
 });
 
 test('BROWSER-33: close rejeita fila sem iniciar novas operações e attachWorker valida mensagens e confirma close', async () => {

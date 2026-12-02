@@ -578,3 +578,86 @@ test('OPTIONS-17: JSON corrompido não desativa localStorage e prioridade foregr
     ['ata', 'foreground']
   ]);
 });
+
+test('OPTIONS-19: cancelamento remove trabalho enfileirado sem leitores, revalida memória e limita o cache', async () => {
+  const seen = [];
+  const firstPending = Promise.withResolvers();
+  const f = fixture({
+    storage: null,
+    handler: payload => {
+      seen.push(payload.normatives);
+      if (seen.length === 1) return firstPending.promise;
+      return { filters: { amparos_legais: [{ id: '1', label: 'Amparo' }] } };
+    }
+  });
+  const c1 = new AbortController(),
+    c2a = new AbortController(),
+    c2b = new AbortController();
+  const p1 = f.cache.get(
+    { type: 'edital', field: 'amparos_legais', normatives: ['1'] },
+    { priority: 'foreground', signal: c1.signal }
+  );
+  await tick();
+  // Dois chamadores compartilham o trabalho enfileirado ['2']; aguardam entrar na fila antes de abortar.
+  const p2a = f.cache.get(
+    { type: 'edital', field: 'amparos_legais', normatives: ['2'] },
+    { priority: 'foreground', signal: c2a.signal }
+  );
+  const p2b = f.cache.get(
+    { type: 'edital', field: 'amparos_legais', normatives: ['2'] },
+    { priority: 'foreground', signal: c2b.signal }
+  );
+  const p3 = f.cache.get({ type: 'edital', field: 'amparos_legais', normatives: ['3'] }, { priority: 'foreground' });
+  await tick();
+  let secondSettled = false;
+  p2b.then(
+    () => {
+      secondSettled = true;
+    },
+    () => {
+      secondSettled = true;
+    }
+  );
+  c2a.abort();
+  await assert.rejects(p2a, { name: 'AbortError' });
+  await tick();
+  // O segundo chamador continua pendente enquanto o primeiro aborta.
+  assert.equal(secondSettled, false);
+  c2b.abort();
+  await assert.rejects(p2b, { name: 'AbortError' });
+  firstPending.resolve({ filters: { amparos_legais: [{ id: '1', label: 'Amparo' }] } });
+  await Promise.all([p1, p3]);
+  assert.deepEqual(seen, [['1'], ['3']]);
+
+  // Memória também rejeita fetched_at futuro e aviso de anos omitidos (S10).
+  let clock = 5000,
+    warned = true;
+  const mem = fixture({
+    storage: null,
+    now: () => clock,
+    handler: () => ({
+      filters: { anos: [{ id: '2026', label: '2026' }] },
+      warnings: warned ? [{ code: 'INVALID_DOMAIN_OPTIONS', domain: 'anos', message: 'Anos omitidos.' }] : []
+    })
+  });
+  await mem.cache.get({ type: 'edital' });
+  warned = false;
+  await mem.cache.get({ type: 'edital' });
+  assert.equal(mem.calls.length, 2);
+  clock = 4000;
+  await mem.cache.get({ type: 'edital' });
+  assert.equal(mem.calls.length, 3);
+
+  // Cache em memória é limitado a 64 combinações, descartando as menos recentes.
+  const bounded = fixture({
+    storage: null,
+    handler: () => ({ filters: { amparos_legais: [{ id: '1', label: 'Amparo' }] } })
+  });
+  for (let i = 1; i <= 65; i++)
+    await bounded.cache.get({ type: 'edital', field: 'amparos_legais', normatives: [String(i)] });
+  assert.equal(bounded.calls.length, 65);
+  await bounded.cache.get({ type: 'edital', field: 'amparos_legais', normatives: ['65'] });
+  assert.equal(bounded.calls.length, 65);
+  await bounded.cache.get({ type: 'edital', field: 'amparos_legais', normatives: ['1'] });
+  assert.equal(bounded.calls.length, 66);
+});

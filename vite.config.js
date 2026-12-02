@@ -85,6 +85,8 @@ export default defineConfig(({ command, mode }) => {
       outDir: mode === 'test' ? '../dist-browser-test' : '../dist-browser',
       emptyOutDir: true,
       target: ['es2022'],
+      // Todos os navegadores compatíveis (module workers, Popover API, AbortSignal.any) já suportam modulepreload nativamente.
+      modulePreload: { polyfill: false },
       // Dados em JSON (buscas prontas, municípios) ficam em arquivos próprios, baixados sob demanda,
       // em vez de embutidos no JavaScript como data: URL.
       assetsInlineLimit: file => (file.endsWith('.json') ? false : undefined),

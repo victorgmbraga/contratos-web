@@ -11,18 +11,31 @@ export function createWorkerService(
   let worker,
     ready,
     configPromise = null,
+    configAbort = null,
     failed = false,
     disposed = false,
     serial = 0,
     abortStartup = null;
   const pending = new Map();
+  const cancelled = () => new DOMException('Operação cancelada.', 'AbortError');
+  const unavailableError = () =>
+    Object.assign(new Error('O serviço de navegador foi interrompido. Tente novamente.'), {
+      code: 'WORKER_UNAVAILABLE',
+      retryable: true
+    });
   function loadConfig() {
     if (typeof config !== 'function') return Promise.resolve(config);
     if (!configPromise) {
-      const pendingConfig = Promise.resolve().then(config);
+      const abort = (configAbort = new AbortController());
+      const pendingConfig = Promise.resolve()
+        .then(() => config({ signal: abort.signal }))
+        .then(value => {
+          if (configAbort === abort) configAbort = null;
+          return value;
+        });
       configPromise = pendingConfig;
       pendingConfig.catch(() => {
-        if (configPromise === pendingConfig) configPromise = null;
+        if (configPromise === pendingConfig) configPromise = configAbort = null;
       });
     }
     return configPromise;
@@ -30,6 +43,11 @@ export function createWorkerService(
   function failure(error) {
     failed = true;
     worker?.terminate();
+    if (configAbort) {
+      const abort = configAbort;
+      configPromise = configAbort = null;
+      abort.abort();
+    }
     // Encerra também uma inicialização que ainda aguarda a configuração.
     abortStartup?.(error);
     abortStartup = null;
@@ -50,12 +68,12 @@ export function createWorkerService(
           worker.postMessage({ type: 'cancel', id });
         } catch {
         } finally {
-          reject(new DOMException('Operação cancelada.', 'AbortError'));
+          reject(cancelled());
         }
       };
       const cleanup = () => options.signal?.removeEventListener('abort', abort);
       if (options.signal?.aborted) {
-        reject(new DOMException('Operação cancelada.', 'AbortError'));
+        reject(cancelled());
         return;
       }
       pending.set(id, { resolve, reject, cleanup, onProgress: options.onProgress });
@@ -99,12 +117,7 @@ export function createWorkerService(
     const unavailable = event => {
       if (worker !== instance) return;
       event.preventDefault?.();
-      failure(
-        Object.assign(new Error('O serviço de navegador foi interrompido. Tente novamente.'), {
-          code: 'WORKER_UNAVAILABLE',
-          retryable: true
-        })
-      );
+      failure(unavailableError());
     };
     instance.addEventListener('error', unavailable);
     instance.addEventListener('messageerror', unavailable);
@@ -120,11 +133,7 @@ export function createWorkerService(
     // O prazo de inicialização e falhas do Worker também valem durante a espera pela configuração.
     ready = Promise.race([loadConfig(), startupFailed])
       .then(value => {
-        if (worker !== instance || failed)
-          throw Object.assign(new Error('O serviço de navegador foi interrompido. Tente novamente.'), {
-            code: 'WORKER_UNAVAILABLE',
-            retryable: true
-          });
+        if (worker !== instance || failed) throw unavailableError();
         return send({ type: 'init', config: value, version: PROTOCOL_VERSION });
       })
       .then(result => {
@@ -144,39 +153,23 @@ export function createWorkerService(
   return {
     async call(method, payload = {}, options = {}) {
       if (disposed) throw new DOMException('Aplicação encerrada.', 'AbortError');
-      if (options.signal?.aborted) throw new DOMException('Operação cancelada.', 'AbortError');
+      if (options.signal?.aborted) throw cancelled();
       if (failed) start();
       const currentReady = ready,
         currentWorker = worker;
       if (options.signal) {
+        let abort;
         await new Promise((resolve, reject) => {
-          const abort = () => {
-            cleanup();
-            reject(new DOMException('Operação cancelada.', 'AbortError'));
-          };
-          const cleanup = () => options.signal.removeEventListener('abort', abort);
+          abort = () => reject(cancelled());
           options.signal.addEventListener('abort', abort, { once: true });
-          currentReady.then(
-            value => {
-              cleanup();
-              resolve(value);
-            },
-            error => {
-              cleanup();
-              reject(error);
-            }
-          );
-        });
+          currentReady.then(resolve, reject);
+        }).finally(() => options.signal.removeEventListener('abort', abort));
       } else {
         await currentReady;
       }
       if (disposed) throw new DOMException('Aplicação encerrada.', 'AbortError');
-      if (options.signal?.aborted) throw new DOMException('Operação cancelada.', 'AbortError');
-      if (failed || worker !== currentWorker)
-        throw Object.assign(new Error('O serviço de navegador foi interrompido. Tente novamente.'), {
-          code: 'WORKER_UNAVAILABLE',
-          retryable: true
-        });
+      if (options.signal?.aborted) throw cancelled();
+      if (failed || worker !== currentWorker) throw unavailableError();
       return send({ method, payload }, options);
     },
     close() {

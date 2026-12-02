@@ -99,6 +99,7 @@ export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export interface OptionsDatabase {
   get(key: string): Promise<unknown>;
   set(key: string, value: unknown): Promise<void>;
-  delete(key: string): Promise<void>;
+  delete(key: string, match?: (value: unknown) => boolean): Promise<void>;
+  prune(expired: (value: unknown) => boolean): Promise<void>;
   close(): void;
 }

@@ -17,20 +17,26 @@ function fixture() {
     },
     transaction() {
       if (state.mode === 'throw') throw new Error('Banco fechado');
+      let pending = 0;
+      const writes = [];
       const tx = {
         error: null,
         objectStore() {
           const run = (kind, key, value) => {
+            pending++;
             const request = { error: null };
             queueMicrotask(() => {
               if (state.mode === 'request-error') {
                 request.error = new Error('Falha no request');
-                request.onerror();
+                request.onerror?.();
                 return;
               }
               request.result = kind === 'get' ? state.values.get(key) : key;
-              request.onsuccess();
+              if (kind === 'put') writes.push(() => state.values.set(key, value));
+              if (kind === 'delete') writes.push(() => state.values.delete(key));
+              request.onsuccess?.();
               queueMicrotask(() => {
+                if (--pending > 0) return;
                 if (state.mode === 'abort') {
                   tx.onabort();
                   return;
@@ -40,8 +46,7 @@ function fixture() {
                   tx.onerror();
                   return;
                 }
-                if (kind === 'put') state.values.set(key, value);
-                if (kind === 'delete') state.values.delete(key);
+                for (const apply of writes) apply();
                 tx.oncomplete();
               });
             });
@@ -50,7 +55,32 @@ function fixture() {
           return {
             get: key => run('get', key),
             put: (value, key) => run('put', key, value),
-            delete: key => run('delete', key)
+            delete: key => run('delete', key),
+            openCursor() {
+              const entries = [...state.values.entries()];
+              let index = 0;
+              const request = { error: null };
+              const step = () => {
+                queueMicrotask(() => {
+                  if (index >= entries.length) {
+                    request.result = null;
+                    request.onsuccess();
+                    queueMicrotask(() => tx.oncomplete());
+                    return;
+                  }
+                  const [k, v] = entries[index++];
+                  request.result = {
+                    key: k,
+                    value: v,
+                    delete: () => state.values.delete(k),
+                    continue: step
+                  };
+                  request.onsuccess();
+                });
+              };
+              step();
+              return request;
+            }
           };
         }
       };
@@ -289,6 +319,15 @@ test('OPTIONS-DB-06: timeout, objectStore ausente e reabertura após onversionch
                   queueMicrotask(() => tx.oncomplete());
                 });
                 return req;
+              },
+              openCursor() {
+                const req = {};
+                queueMicrotask(() => {
+                  req.result = null;
+                  req.onsuccess();
+                  queueMicrotask(() => tx.oncomplete());
+                });
+                return req;
               }
             })
           };
@@ -314,5 +353,224 @@ test('OPTIONS-DB-06: timeout, objectStore ausente e reabertura após onversionch
     assert.equal(opens, 2);
   } finally {
     cache.close();
+  }
+});
+
+test('OPTIONS-DB-10: localStorage vencido cai para IndexedDB, abertura travada respeita aborto e vencidos são podados', async () => {
+  const f = fixture();
+  let time = 1000;
+  const fresh = { filters: { ufs: [{ id: 'DF', label: 'Distrito Federal' }] }, warnings: [], partial_domains: [] };
+  const expired = { filters: { ufs: [{ id: 'SP', label: 'Antigo' }] }, warnings: [], partial_domains: [] };
+  const catalog = schema(config());
+  const storage = {
+    data: new Map(),
+    getItem(k) {
+      return this.data.get(k) ?? null;
+    },
+    setItem(k, v) {
+      this.data.set(k, v);
+    },
+    removeItem(k) {
+      this.data.delete(k);
+    }
+  };
+  // Grava uma entrada antiga no localStorage e outra vigente no IndexedDB.
+  const writer = createFilterOptionsCache({ call: async () => expired }, catalog, {
+    getStorage: () => storage,
+    now: () => time
+  });
+  await writer.get({ type: 'edital' });
+  const [editalKey] = [...storage.data.keys()];
+  writer.close();
+
+  time += 4 * 60 * 60 * 1000;
+  const dbWriter = createFilterOptionsCache({ call: async () => fresh }, catalog, {
+    getStorage: () => null,
+    now: () => time,
+    indexedDB: f.indexedDB
+  });
+  await dbWriter.get({ type: 'edital' });
+  dbWriter.close();
+
+  // Ao ler, o localStorage vencido deve ser removido e o IndexedDB vigente reutilizado sem chamar o PNCP.
+  const reader = createFilterOptionsCache(
+    { call: async () => assert.fail('Não deveria consultar o PNCP com IndexedDB vigente') },
+    catalog,
+    { getStorage: () => storage, now: () => time, indexedDB: f.indexedDB }
+  );
+  try {
+    assert.deepEqual(await reader.get({ type: 'edital' }), fresh);
+    assert.equal(storage.getItem(editalKey), null);
+  } finally {
+    reader.close();
+  }
+
+  // Ao gravar nova entrada no IndexedDB após vencer a anterior, a entrada vencida é podada.
+  time += 4 * 60 * 60 * 1000;
+  const pruner = createFilterOptionsCache({ call: async () => fresh }, catalog, {
+    getStorage: () => null,
+    now: () => time,
+    indexedDB: f.indexedDB
+  });
+  try {
+    await pruner.get({ type: 'ata' });
+    assert.equal(f.state.values.has(editalKey), false);
+    assert.equal(f.state.values.size, 1);
+  } finally {
+    pruner.close();
+  }
+
+  // Abertura travada no IndexedDB cancela imediatamente no aborto do chamador e no close().
+  const stalledOpen = { open: () => ({}) };
+  const stalledCache = createFilterOptionsCache(
+    { call: async () => assert.fail('Não deveria consultar o PNCP') },
+    catalog,
+    { getStorage: () => null, indexedDB: stalledOpen }
+  );
+  const caller = new AbortController();
+  const bySignal = stalledCache.get({ type: 'edital' }, { signal: caller.signal });
+  caller.abort(new DOMException('Cancelado', 'AbortError'));
+  await assert.rejects(bySignal, { name: 'AbortError' });
+
+  const byClose = stalledCache.get({ type: 'edital' });
+  stalledCache.close();
+  await assert.rejects(byClose, { name: 'AbortError' });
+
+  // S9: exclusão condicional no IndexedDB não apaga entrada nova gravada por outra aba após a leitura vencida.
+  const race = fixture(),
+    raceTime = 10000;
+  const expiredEntry = {
+    version: 1,
+    fetched_at: 1000,
+    expires_at: 1000 + 4 * 60 * 60 * 1000,
+    value: expired
+  };
+  const freshEntry = {
+    version: 1,
+    fetched_at: raceTime,
+    expires_at: raceTime + 4 * 60 * 60 * 1000,
+    value: fresh
+  };
+  const db = await openOptionsDatabase(race.indexedDB);
+  await db.set(editalKey, expiredEntry);
+  // Intercepta a leitura vencida: antes do delete condicional rodar, outra aba grava a entrada vigente.
+  let reads = 0;
+  const racingDb = {
+    open() {
+      const req = race.indexedDB.open();
+      const origTx = race.db.transaction.bind(race.db);
+      race.db.transaction = (storeName, mode) => {
+        const tx = origTx(storeName, mode);
+        if (mode === 'readonly') {
+          const origStore = tx.objectStore.bind(tx);
+          tx.objectStore = () => {
+            const s = origStore();
+            const origGet = s.get.bind(s);
+            s.get = k => {
+              const r = origGet(k);
+              if (++reads === 1) {
+                const origComplete = () => {
+                  race.state.values.set(editalKey, freshEntry);
+                };
+                queueMicrotask(origComplete);
+              }
+              return r;
+            };
+            return s;
+          };
+        }
+        return tx;
+      };
+      return req;
+    }
+  };
+  // `raceTime + 4h - 1` vence `expiredEntry` (expires_at = 1000 + 4h) mas NÃO vence `freshEntry` (expires_at = 10000 + 4h).
+  const racingTime = raceTime + 4 * 60 * 60 * 1000 - 1;
+  const racing = createFilterOptionsCache(
+    {
+      call: async () => {
+        throw new Error('PNCP indisponível');
+      }
+    },
+    catalog,
+    { getStorage: () => null, now: () => racingTime, indexedDB: racingDb }
+  );
+  try {
+    await assert.rejects(racing.get({ type: 'edital' }), /PNCP indisponível/);
+    assert.deepEqual(race.state.values.get(editalKey), freshEntry);
+  } finally {
+    racing.close();
+    db.close();
+  }
+
+  // S13: valores com BigInt ou referência circular no IndexedDB são removidos sem lançar erro
+  // e não apagam uma entrada válida gravada por outra aba durante a verificação.
+  const corrupt = fixture(),
+    nowVal = 10000;
+  const cyclic = { version: 1, fetched_at: nowVal, expires_at: nowVal + 4 * 60 * 60 * 1000, value: {} };
+  cyclic.value.self = cyclic;
+  const withBigInt = { version: 1, fetched_at: nowVal, expires_at: nowVal + 4 * 60 * 60 * 1000, value: { n: 1n } };
+  const validNow = { version: 1, fetched_at: nowVal, expires_at: nowVal + 4 * 60 * 60 * 1000, value: fresh };
+  const corruptDb = await openOptionsDatabase(corrupt.indexedDB);
+  for (const bad of [withBigInt, cyclic]) {
+    await corruptDb.set(editalKey, bad);
+    const readerBad = createFilterOptionsCache(
+      {
+        call: async () => {
+          throw new Error('PNCP indisponível');
+        }
+      },
+      catalog,
+      { getStorage: () => null, now: () => nowVal, indexedDB: corrupt.indexedDB }
+    );
+    try {
+      await assert.rejects(readerBad.get({ type: 'edital' }), /PNCP indisponível/);
+      assert.equal(corrupt.state.values.has(editalKey), false);
+    } finally {
+      readerBad.close();
+    }
+  }
+  // Quando outra aba substitui o BigInt por uma entrada válida no mesmo instante, a entrada válida é preservada.
+  await corruptDb.set(editalKey, withBigInt);
+  let badReads = 0;
+  const swapDb = {
+    open() {
+      const req = corrupt.indexedDB.open();
+      const origTx = corrupt.db.transaction.bind(corrupt.db);
+      corrupt.db.transaction = (storeName, mode) => {
+        const tx = origTx(storeName, mode);
+        if (mode === 'readonly') {
+          const origStore = tx.objectStore.bind(tx);
+          tx.objectStore = () => {
+            const s = origStore();
+            const origGet = s.get.bind(s);
+            s.get = k => {
+              const r = origGet(k);
+              if (++badReads === 1) queueMicrotask(() => corrupt.state.values.set(editalKey, validNow));
+              return r;
+            };
+            return s;
+          };
+        }
+        return tx;
+      };
+      return req;
+    }
+  };
+  const swapReader = createFilterOptionsCache(
+    {
+      call: async () => {
+        throw new Error('PNCP indisponível');
+      }
+    },
+    catalog,
+    { getStorage: () => null, now: () => nowVal, indexedDB: swapDb }
+  );
+  try {
+    await assert.rejects(swapReader.get({ type: 'edital' }), /PNCP indisponível/);
+    assert.deepEqual(corrupt.state.values.get(editalKey), validNow);
+  } finally {
+    swapReader.close();
+    corruptDb.close();
   }
 });

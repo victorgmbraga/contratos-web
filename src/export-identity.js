@@ -1,9 +1,7 @@
 import { assert } from './errors.js';
 
 export function exportDocumentIdentity(doc) {
-  return (
-    doc._document || (doc.tipo_documento === 'edital' && doc._purchase ? { type: 'edital', ...doc._purchase } : null)
-  );
+  return doc._document || null;
 }
 
 export function createExportIdentityCheck(requireSearchId = false) {

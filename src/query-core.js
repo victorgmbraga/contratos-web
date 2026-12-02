@@ -519,7 +519,17 @@ export class QueryService {
       op.finish();
     }
   }
-  async documentRelated(document, resource, page, size, signal, requestId, paginationMode, budget = undefined) {
+  async documentRelated(
+    document,
+    resource,
+    page,
+    size,
+    signal,
+    requestId,
+    paginationMode,
+    budget = undefined,
+    unpagedCache = undefined
+  ) {
     validateDocument(document);
     validateDetailPage(page, size);
     assert(
@@ -530,7 +540,15 @@ export class QueryService {
     );
     const op = operation(this.config, signal, requestId, 'foreground', budget);
     try {
-      const result = await this.client.documentRelatedPage(document, resource, page, size, op, paginationMode);
+      const result = await this.client.documentRelatedPage(
+        document,
+        resource,
+        page,
+        size,
+        op,
+        paginationMode,
+        unpagedCache
+      );
       const hasMore =
         result.has_more ??
         (page < result.total_pages ||

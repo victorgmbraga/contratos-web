@@ -4,11 +4,11 @@ const VERSION = 1;
 
 /**
  * @param {Pick<IDBFactory, 'open'> | undefined} [indexedDB]
- * @param {{timeoutMs?: number, onClose?: () => void}} [options]
+ * @param {{timeoutMs?: number, onClose?: () => void, signal?: AbortSignal}} [options]
  * @returns {Promise<import('../../types/contracts.js').OptionsDatabase | null>}
  */
-export function openOptionsDatabase(indexedDB = globalThis.indexedDB, { timeoutMs = 5000, onClose } = {}) {
-  if (!indexedDB?.open) return Promise.resolve(null);
+export function openOptionsDatabase(indexedDB = globalThis.indexedDB, { timeoutMs = 5000, onClose, signal } = {}) {
+  if (!indexedDB?.open || signal?.aborted) return Promise.resolve(null);
   return new Promise(resolve => {
     let settled = false,
       created = false;
@@ -20,13 +20,18 @@ export function openOptionsDatabase(indexedDB = globalThis.indexedDB, { timeoutM
       resolve(null);
       return;
     }
+    const stop = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', unavailable);
+    };
     const unavailable = () => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      stop();
       resolve(null);
     };
     const timer = setTimeout(unavailable, timeoutMs);
+    signal?.addEventListener('abort', unavailable, { once: true });
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE)) {
@@ -36,7 +41,7 @@ export function openOptionsDatabase(indexedDB = globalThis.indexedDB, { timeoutM
     };
     request.onsuccess = () => {
       const db = request.result;
-      clearTimeout(timer);
+      stop();
       if (settled) {
         db.close();
         return;
@@ -52,15 +57,21 @@ export function openOptionsDatabase(indexedDB = globalThis.indexedDB, { timeoutM
         onClose?.();
       };
       db.onclose = () => onClose?.();
-      /** @param {IDBTransactionMode} mode @param {(store: IDBObjectStore) => IDBRequest} action @returns {Promise<unknown>} */
-      const run = (mode, action) =>
+      /** @param {IDBTransactionMode} mode @param {(store: IDBObjectStore) => IDBRequest} action @param {(value: any, store: IDBObjectStore) => void} [onSuccess] @returns {Promise<unknown>} */
+      const run = (mode, action, onSuccess) =>
         new Promise((done, fail) => {
           const tx = db.transaction(STORE, mode);
-          const query = action(tx.objectStore(STORE));
+          const store = tx.objectStore(STORE);
+          const query = action(store);
           /** @type {unknown} */
           let result;
           query.onsuccess = () => {
-            result = query.result;
+            try {
+              if (onSuccess) onSuccess(query.result, store);
+              else result = query.result;
+            } catch (error) {
+              fail(error);
+            }
           };
           query.onerror = () => fail(query.error ?? new Error('Falha ao acessar as opções em cache.'));
           tx.oncomplete = () => done(result);
@@ -74,8 +85,26 @@ export function openOptionsDatabase(indexedDB = globalThis.indexedDB, { timeoutM
         async set(key, value) {
           await run('readwrite', store => store.put(value, key));
         },
-        async delete(key) {
-          await run('readwrite', store => store.delete(key));
+        async delete(key, match) {
+          await run(
+            'readwrite',
+            store => (match ? store.get(key) : store.delete(key)),
+            match &&
+              ((value, store) => {
+                if (match(value)) store.delete(key);
+              })
+          );
+        },
+        async prune(expired) {
+          await run(
+            'readwrite',
+            store => store.openCursor(),
+            cursor => {
+              if (!cursor) return;
+              if (expired(cursor.value)) cursor.delete();
+              cursor.continue();
+            }
+          );
         },
         close() {
           db.close();

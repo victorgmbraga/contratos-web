@@ -6,10 +6,12 @@ import { createApplicationUI } from './app.js';
 import { createWorkerService } from '../src/browser/service.js';
 
 // O Worker é criado antes de a configuração chegar, para que os dois downloads ocorram em paralelo.
-const loadConfig = () =>
+/** @param {{signal?: AbortSignal}} [options] */
+const loadConfig = ({ signal } = {}) =>
   fetch(new URL('./browser-config.json', document.baseURI), {
     cache: 'no-store',
-    credentials: 'omit'
+    credentials: 'omit',
+    signal
   }).then(response => {
     if (!response.ok) throw new Error('Não foi possível carregar a configuração pública.');
     return response.json();

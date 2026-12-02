@@ -882,3 +882,30 @@ test('A exportação sinaliza resultados homologados repetidos sem apagar os dad
     [['itens/1/resultados', 'INVALID_UPSTREAM']]
   );
 });
+
+test('FULL-21: exportação completa consulta instrumentos de cobrança frescos e reutiliza a própria cópia entre páginas', async () => {
+  let billing = [];
+  const { service, requests } = demoService({
+    fail: url => {
+      if (url.pathname === '/api/search') return Response.json({ items: demoContracts.slice(0, 1), total: 1 });
+      if (url.pathname.endsWith('/instrumentocobranca')) return Response.json(billing);
+      if (/\/instrumentocobranca\/\d+$/.test(url.pathname))
+        return Response.json({ numeroInstrumentoCobranca: url.pathname.split('/').at(-1), valorTotal: '10.00' });
+      return null;
+    }
+  });
+  const contract = { type: 'contrato', cnpj: '00000000000000', ano: '2026', sequencial: '1' };
+  // Painel de detalhes popula o cache de listas não paginadas com uma lista vazia.
+  assert.equal((await service.documentRelated(contract, 'instrumentocobranca', 1, 10)).total, 0);
+  // Depois a fonte passa a retornar 51 instrumentos de cobrança (mais de uma página na exportação).
+  billing = Array.from({ length: 51 }, (_, i) => ({
+    sequencialInstrumentoCobranca: i + 1,
+    numeroInstrumentoCobranca: String(i + 1)
+  }));
+  const [entry] = exportJson(await run(service, { document_type: 'contrato' })).documentos;
+  assert.equal(entry.listagens.instrumentocobranca.length, 51);
+  assert.equal(entry.listagens.instrumentocobranca[50].sequencial, '51');
+  assert.deepEqual(entry.erros, []);
+  // 1 consulta do painel + 1 consulta da exportação (reutilizada na segunda página da exportação).
+  assert.equal(requests.filter(url => url.pathname.endsWith('/instrumentocobranca')).length, 2);
+});
