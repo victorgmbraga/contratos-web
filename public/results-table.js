@@ -35,6 +35,8 @@ export function createResultsTable({
   let cardsDirty = true;
   let rowsDirty = true;
   let sortOrder = null;
+  /** Título que ordenou pelo teclado; recebe o foco de volta quando a tabela deixa de estar inerte. */
+  let sortFocus = null;
   const mobile = renderCard ? window.matchMedia('(max-width:700px)') : null;
   const originalFooterParent = footerContent?.parentNode;
   const node = (tag, className, text) => {
@@ -217,6 +219,9 @@ export function createResultsTable({
     fields.splice(targetIndex, 0, column);
     rebuild();
     onColumnChange?.(fields.map(field => ({ ...field })));
+    focusLabel(field);
+  }
+  function focusLabel(field) {
     [...head.querySelectorAll('.results-col-label')]
       .find(element => element.dataset.field === field)
       ?.focus({ preventScroll: true });
@@ -490,6 +495,7 @@ export function createResultsTable({
           if (visible[index]) moveColumn(column.field, fields.indexOf(visible[index]));
         } else if ((event.key === 'Enter' || event.key === ' ') && column.native_order && !busy) {
           event.preventDefault();
+          sortFocus = column.field;
           onSort?.(column.field, sortOrder === column.native_order.desc ? 'asc' : 'desc');
         }
       });
@@ -603,6 +609,9 @@ export function createResultsTable({
         finishGesture(true);
         closeMenu();
         hideFilterTooltip();
+      } else if (sortFocus) {
+        if (document.activeElement === document.body) focusLabel(sortFocus);
+        sortFocus = null;
       }
       renderPagination();
     },

@@ -254,7 +254,7 @@ export function initializeSearchLibrary({
     event.preventDefault();
     const query = current(),
       search = querySearch(query, schema),
-      base = query.q.trim().slice(0, MAX_NAME) || 'Busca sem texto',
+      base = query.q.trim().slice(0, MAX_NAME).trimEnd() || 'Busca sem texto',
       saved = new Map(store.list().map(entry => [entry.name, entry.search]));
     // Sem nome informado, uma busca com outros critérios não substitui a que já usa o nome padrão.
     let label = name.value.trim() || base;

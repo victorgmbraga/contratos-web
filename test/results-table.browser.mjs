@@ -47,6 +47,10 @@ try {
       .evaluate(element => element === document.activeElement),
     true
   );
+  // Ordenar pelo teclado devolve o foco ao título quando a tabela deixa de estar inerte.
+  await page.getByRole('button', { name: 'Ordenar por Órgão', exact: true }).press('Enter');
+  await page.waitForFunction(() => tableFixture.calls.sorts.length === 1 && !document.querySelector('[inert]'));
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.field), 'orgao');
   await page.getByRole('button', { name: 'Filtrar Órgão', exact: true }).click();
   await page.keyboard.press('End');
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Ordenar decrescente');
