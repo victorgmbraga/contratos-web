@@ -8,7 +8,16 @@ export async function assertFilterLayout(page) {
   const check = message => console.log('PASS ' + message);
   for (const width of [320, 390, 768, 1057, 1440]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    // Espera o cabeçalho estabilizar: a troca de breakpoint aplica estilos e move controles em quadros seguidos.
+    await page.waitForFunction(
+      () =>
+        new Promise(resolve => {
+          const snapshot = () =>
+            [...document.querySelectorAll('#app-header *')].map(node => node.getBoundingClientRect().top).join();
+          const before = snapshot();
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve(before === snapshot())));
+        })
+    );
     await page.locator('#header-content').evaluate(node => {
       node.scrollLeft = 0;
     });

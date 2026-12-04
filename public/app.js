@@ -92,7 +92,8 @@ export function createApplicationUI(
     queryRequested = false,
     exportWarning = false,
     exportFull = false,
-    searchFocusReturn = false,
+    /** Controle que iniciou a consulta; recebe o foco de volta quando ela termina. */
+    searchFocusReturn = null,
     hydrateAbort = null,
     labelCriteria = null,
     lastWidth = window.innerWidth;
@@ -325,13 +326,15 @@ export function createApplicationUI(
     else if (!busy && desktop && cancelHadFocus) {
       if (!exportButton.disabled) exportButton.focus({ preventScroll: true });
       else if (state.status === 'loading') {
-        searchFocusReturn = true;
+        searchFocusReturn = $('search-button');
         $('cancel-button').focus({ preventScroll: true });
       } else if (!$('search-button').hidden) $('search-button').focus({ preventScroll: true });
     }
   }
   function status(value) {
-    const searchHadFocus = document.activeElement === $('search-button'),
+    const searchHadFocus = ['search-button', 'refresh-button', 'retry-button'].map($).includes(document.activeElement)
+        ? document.activeElement
+        : null,
       cancelHadFocus = document.activeElement === $('cancel-button');
     state.status = value;
     const busy = value === 'loading';
@@ -361,16 +364,17 @@ export function createApplicationUI(
     $('refresh-button').disabled = !state.lastQuery || busy;
     updateExportButton();
     if (busy && searchHadFocus) {
-      searchFocusReturn = true;
+      searchFocusReturn = searchHadFocus;
       $('cancel-button').focus({ preventScroll: true });
     } else if (
       !busy &&
-      searchFocusReturn &&
+      (searchFocusReturn || cancelHadFocus) &&
       (cancelHadFocus || document.activeElement === $('cancel-button') || document.activeElement === document.body)
     ) {
-      searchFocusReturn = false;
-      $('search-button').focus({ preventScroll: true });
-    } else if (!busy) searchFocusReturn = false;
+      const target = searchFocusReturn;
+      searchFocusReturn = null;
+      (target && !target.hidden && !target.disabled ? target : $('search-button')).focus({ preventScroll: true });
+    } else if (!busy) searchFocusReturn = null;
   }
   function openDialog(id) {
     tooltips.hideTooltips();

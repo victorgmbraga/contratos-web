@@ -41,6 +41,8 @@ try {
   assert.equal(await page.getByRole('menu').count(), 1);
   await page.getByRole('menuitem', { name: 'Ordenar crescente' }).press('Enter');
   assert.deepEqual(await page.evaluate(() => tableFixture.calls.actions), [['orgao', 'asc']]);
+  // A ordenação pelo menu deixa a tabela inerte; o foco volta ao botão do menu ao terminar.
+  await page.waitForFunction(() => !document.querySelector('[inert]'));
   assert.equal(
     await page
       .getByRole('button', { name: 'Filtrar Órgão', exact: true })

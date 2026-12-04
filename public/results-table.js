@@ -35,7 +35,7 @@ export function createResultsTable({
   let cardsDirty = true;
   let rowsDirty = true;
   let sortOrder = null;
-  /** Título que ordenou pelo teclado; recebe o foco de volta quando a tabela deixa de estar inerte. */
+  /** Controle que ordenou pelo teclado ([campo, seletor]); recebe o foco quando a tabela deixa de estar inerte. */
   let sortFocus = null;
   const mobile = renderCard ? window.matchMedia('(max-width:700px)') : null;
   const originalFooterParent = footerContent?.parentNode;
@@ -145,6 +145,7 @@ export function createResultsTable({
       action.setAttribute('role', 'menuitem');
       action.addEventListener('click', () => {
         closeMenu(true);
+        if (entry.action !== 'filter') sortFocus = [column.field, '.results-header-menu'];
         onColumnAction?.(column.field, entry.action);
       });
       root.append(action);
@@ -219,11 +220,12 @@ export function createResultsTable({
     fields.splice(targetIndex, 0, column);
     rebuild();
     onColumnChange?.(fields.map(field => ({ ...field })));
-    focusLabel(field);
+    focusHeader(field, '.results-col-label');
   }
-  function focusLabel(field) {
-    [...head.querySelectorAll('.results-col-label')]
-      .find(element => element.dataset.field === field)
+  function focusHeader(field, selector) {
+    [...head.querySelectorAll('th')]
+      .find(th => th.dataset.field === field)
+      ?.querySelector(selector)
       ?.focus({ preventScroll: true });
   }
   function startGesture(event, column, resize) {
@@ -495,7 +497,7 @@ export function createResultsTable({
           if (visible[index]) moveColumn(column.field, fields.indexOf(visible[index]));
         } else if ((event.key === 'Enter' || event.key === ' ') && column.native_order && !busy) {
           event.preventDefault();
-          sortFocus = column.field;
+          sortFocus = [column.field, '.results-col-label'];
           onSort?.(column.field, sortOrder === column.native_order.desc ? 'asc' : 'desc');
         }
       });
@@ -610,7 +612,7 @@ export function createResultsTable({
         closeMenu();
         hideFilterTooltip();
       } else if (sortFocus) {
-        if (document.activeElement === document.body) focusLabel(sortFocus);
+        if (document.activeElement === document.body) focusHeader(...sortFocus);
         sortFocus = null;
       }
       renderPagination();

@@ -23,7 +23,13 @@ const instance = createResultsTable({
     calls.opened.push(row.titulo);
     calls.versions.push(row.version || 1);
   },
-  onColumnAction: (...action) => calls.actions.push(action),
+  onColumnAction: (...action) => {
+    calls.actions.push(action);
+    if (action[1] !== 'filter') {
+      instance.setStatus('loading');
+      setTimeout(() => instance.setStatus('idle'), 50);
+    }
+  },
   // Como na aplicação: a ordenação deixa a tabela inerte até a nova página chegar.
   onSort: (...sort) => {
     calls.sorts.push(sort);

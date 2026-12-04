@@ -663,8 +663,10 @@ try {
     /101\s*[-–]\s*164\s+de\s+164/.test(document.querySelector('.results-page-counter')?.textContent || '')
   );
   check('Ícone de última página abre a segunda página com 64 documentos');
-  await page.locator('#refresh-button').click();
+  await page.locator('#refresh-button').press('Enter');
   await page.waitForFunction(() => !document.querySelector('#refresh-button').disabled);
+  // O foco passa a Cancelar durante a consulta e volta a Atualizar ao terminar.
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'refresh-button');
   assert.equal(await page.locator('.results-page.active').getAttribute('data-page'), '2');
   assert.match(await page.locator('.results-page-counter').innerText(), /101\s*[-–]\s*164/);
   check('Atualizar mantém a segunda página');
