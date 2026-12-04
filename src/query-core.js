@@ -208,20 +208,23 @@ export class QueryService {
       await delay(0, op.signal);
     }
   }
-  async process(query, op) {
-    await this.verifyDomains(query, op);
+  // Página da busca conferida com o total, antes da projeção: usada na tabela e no CSV da página.
+  async searchPage(query, op) {
     const page = await this.client.search(query, query.page, query.size, op),
-      sourceTotal = page.total,
-      documents = page.items.map(projectSearchRow);
-    const last = Math.max(1, Math.ceil(Math.min(sourceTotal, 10000) / query.size));
+      last = Math.max(1, Math.ceil(Math.min(page.total, 10000) / query.size));
     assert(query.page <= last, 'PAGE_OUT_OF_RANGE', 'Página além do resultado atual.', 422, { last_page: last });
     assert(
-      documents.length === Math.min(query.size, Math.max(0, sourceTotal - (query.page - 1) * query.size)),
+      page.items.length === Math.min(query.size, Math.max(0, page.total - (query.page - 1) * query.size)),
       'INVALID_UPSTREAM',
       'O PNCP retornou uma página incompatível com o total e o tamanho solicitado.',
       502
     );
-    return this.metadata(query, documents, sourceTotal, op);
+    return page;
+  }
+  async process(query, op) {
+    await this.verifyDomains(query, op);
+    const page = await this.searchPage(query, op);
+    return this.metadata(query, page.items.map(projectSearchRow), page.total, op);
   }
   /** @returns {import('../types/contracts.js').SearchResult} */
   metadata(query, documents, sourceTotal, op, allRows = false) {
@@ -300,16 +303,8 @@ export class QueryService {
       let rows = 0,
         total = 0;
       if (scope === 'page') {
-        const current = await this.client.search(query, query.page, query.size, op);
+        const current = await this.searchPage(query, op);
         total = current.total;
-        const last = Math.max(1, Math.ceil(Math.min(total, 10000) / query.size));
-        assert(query.page <= last, 'PAGE_OUT_OF_RANGE', 'Página além do resultado atual.', 422, { last_page: last });
-        assert(
-          current.items.length === Math.min(query.size, Math.max(0, total - (query.page - 1) * query.size)),
-          'INVALID_UPSTREAM',
-          'O PNCP retornou uma página incompatível com o total e o tamanho solicitado.',
-          502
-        );
         const documents = current.items.map(projectCsvRow);
         documents.forEach(createExportIdentityCheck(true));
         for (let offset = 0; offset < documents.length; offset += 25) {
@@ -394,7 +389,7 @@ export class QueryService {
     const result = plain(items);
     for (const item of result)
       for (const field of ['valorUnitarioEstimado', 'valorTotal'])
-        if (item.temResultado !== true && secretZero(item.orcamentoSigiloso, item[field])) item[field] = null;
+        if (secretZero(item.orcamentoSigiloso && !item.temResultado, item[field])) item[field] = null;
     return result;
   }
   async details(purchase, page, size, signal, requestId) {

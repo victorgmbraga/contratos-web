@@ -579,9 +579,10 @@ export class PncpClient {
     );
     // Compra totalmente sigilosa e sem resultado: o zero do valor estimado substitui o valor real.
     if (
-      scalarText(record.orcamentoSigilosoCodigo) === '3' &&
-      record.existeResultado !== true &&
-      secretZero(true, record.valorTotalEstimado)
+      secretZero(
+        scalarText(record.orcamentoSigilosoCodigo) === '3' && !record.existeResultado,
+        record.valorTotalEstimado
+      )
     )
       record.valorTotalEstimado = null;
     return projectDocument(document.type, record);
