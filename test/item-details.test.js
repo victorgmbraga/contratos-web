@@ -146,18 +146,20 @@ test('DETAILS-DECIMAL-01: decimais em notação científica na página de itens 
 
 test('Itens com orçamento sigiloso não exibem o zero do PNCP como valor estimado', async () => {
   const s = service([], {
-    itemQuantity: 2,
+    itemQuantity: 3,
     handler: url =>
       url.pathname.endsWith('/itens')
         ? new Response(
-            '[{"numeroItem":1,"orcamentoSigiloso":true,"valorUnitarioEstimado":0,"valorTotal":0.0000},{"numeroItem":2,"orcamentoSigiloso":false,"valorUnitarioEstimado":0,"valorTotal":0}]',
+            '[{"numeroItem":1,"orcamentoSigiloso":true,"valorUnitarioEstimado":0,"valorTotal":0.0000},{"numeroItem":2,"orcamentoSigiloso":false,"valorUnitarioEstimado":0,"valorTotal":0},{"numeroItem":3,"orcamentoSigiloso":true,"temResultado":true,"valorUnitarioEstimado":0,"valorTotal":0}]',
             { headers: { 'Content-Type': 'application/json' } }
           )
         : null
   });
-  const [secret, open] = (await s.service.details(purchase, 1, 10)).data;
+  const [secret, open, decided] = (await s.service.details(purchase, 1, 10)).data;
   assert.equal(secret.valorUnitarioEstimado, null);
   assert.equal(secret.valorTotal, null);
   assert.equal(open.valorUnitarioEstimado, '0');
   assert.equal(open.valorTotal, '0');
+  // Com resultado, o PNCP não usa mais o zero como substituto.
+  assert.equal(decided.valorUnitarioEstimado, '0');
 });

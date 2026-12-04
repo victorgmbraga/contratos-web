@@ -1316,3 +1316,21 @@ test('DOCUMENTS-31: contratos de ata conferem numeroControlePncpAta e sinalizado
   assert.equal(byField('indicador_orcamento_sigiloso')?.value, false);
   assert.equal(byField('exigencia_conteudo_nacional')?.value, true);
 });
+
+test('Detalhe de compra totalmente sigilosa sem resultado não exibe o zero do valor estimado', async () => {
+  const purchase = { type: 'edital', cnpj: '01234567000189', ano: '2025', sequencial: '57' };
+  for (const [code, result, shown] of [
+    [3, false, false],
+    [3, true, true],
+    [1, false, true]
+  ]) {
+    const text = `{"numeroControlePNCP":"01234567000189-1-000057/2025","objetoCompra":"Obra","valorTotalEstimado":0.0000,"orcamentoSigilosoCodigo":${code},"existeResultado":${result},"orgaoEntidade":{"cnpj":"01234567000189","razaoSocial":"Órgão"},"unidadeOrgao":{"nomeUnidade":"Unidade"}}`;
+    const detail = await fixture(
+      () => new Response(text, { headers: { 'Content-Type': 'application/json' } })
+    ).service.documentDetails(purchase);
+    assert.equal(
+      detail.fields.find(item => item.field === 'valorTotalEstimado')?.value ?? null,
+      shown ? '0.0000' : null
+    );
+  }
+});

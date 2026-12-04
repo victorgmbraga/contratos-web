@@ -1,6 +1,6 @@
 import { parseExactJson as parse, isExactJsonNumber } from './exact-json.js';
 import { AppError, assert, fail } from './errors.js';
-import { scalarText, itemSituation, decimalText, isPlainObject, documentPortalLink } from './adapter.js';
+import { scalarText, itemSituation, decimalText, isPlainObject, documentPortalLink, secretZero } from './adapter.js';
 import { domainAliases, catalogDomains, referenceDomains, partialDomains } from './filter-domains.js';
 import { relatedResources, projectRelated } from './related.js';
 import {
@@ -577,6 +577,13 @@ export class PncpClient {
       'PNCP retornou detalhes de outro documento ou sem identidade válida.',
       502
     );
+    // Compra totalmente sigilosa e sem resultado: o zero do valor estimado substitui o valor real.
+    if (
+      scalarText(record.orcamentoSigilosoCodigo) === '3' &&
+      record.existeResultado !== true &&
+      secretZero(true, record.valorTotalEstimado)
+    )
+      record.valorTotalEstimado = null;
     return projectDocument(document.type, record);
   }
   async documentRelatedPage(document, resource, page, size, op, paginationMode, unpagedCache = undefined) {

@@ -394,7 +394,7 @@ export class QueryService {
     const result = plain(items);
     for (const item of result)
       for (const field of ['valorUnitarioEstimado', 'valorTotal'])
-        if (secretZero(item.orcamentoSigiloso, item[field])) item[field] = null;
+        if (item.temResultado !== true && secretZero(item.orcamentoSigiloso, item[field])) item[field] = null;
     return result;
   }
   async details(purchase, page, size, signal, requestId) {
