@@ -114,7 +114,7 @@ O CNPJ usa 12 caracteres de A–Z ou 0–9 seguidos de dois dígitos verificador
 | `aplicabilidade_margem_preferencia_normal`, `aplicabilidade_margem_preferencia_adicional` | Booleanos `true` ou `false` de aplicabilidade no item; não indicam que a preferência foi aplicada ao resultado |
 | `anos` | Lista de valores fornecidos no domínio de anos do PNCP, como `["2026", "20", "20260"]`, preservados como strings; opções exibidas em ordem numérica crescente |
 | `data_publicacao_inicio`, `data_publicacao_fim` | Datas reais no formato `AAAA-MM-DD` |
-| `valor_total_estimado_min`, `valor_total_estimado_max` | Decimais não negativos como strings com ponto, por exemplo `"1000.50"` |
+| `valor_total_estimado_min`, `valor_total_estimado_max` | Decimais não negativos como strings com ponto, por exemplo `"1000.50"`. Com orçamento sigiloso, o PNCP indexa o valor como zero: esses editais entram em tetos baixos e na ordenação por valor, mas a aplicação mostra e exporta o valor vazio, como os valores estimados dos itens sigilosos |
 | `valor_total_homologado_min`, `valor_total_homologado_max` | Mesmo formato decimal |
 
 Os demais filtros estão abaixo. A notação `min/max` e `inicio/fim` representa parâmetros separados.

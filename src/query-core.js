@@ -7,7 +7,7 @@ import {
   validateDetailPage,
   itemNumberKey
 } from './validation.js';
-import { projectCsvRow, projectSearchRow, plain, decimalText } from './adapter.js';
+import { projectCsvRow, projectSearchRow, plain, decimalText, secretZero } from './adapter.js';
 import { operation, delay } from './operation.js';
 import { csvWriter } from './csv.js';
 import { createExportIdentityCheck } from './export-identity.js';
@@ -391,7 +391,11 @@ export class QueryService {
       );
       numbers.add(number);
     }
-    return plain(items);
+    const result = plain(items);
+    for (const item of result)
+      for (const field of ['valorUnitarioEstimado', 'valorTotal'])
+        if (secretZero(item.orcamentoSigiloso, item[field])) item[field] = null;
+    return result;
   }
   async details(purchase, page, size, signal, requestId) {
     validateDocument(purchase, ['edital']);

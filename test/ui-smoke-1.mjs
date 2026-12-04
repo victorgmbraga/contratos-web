@@ -187,7 +187,7 @@ try {
   }
   await page.locator('#document-type').selectOption('edital');
   await page.waitForFunction(() => document.querySelector('#result-title').textContent === '64 editais');
-  check('Ícone filtra diretamente com tooltip nos três tipos; publicação conserva menu de filtros e ordenação');
+  check('Ícone filtra diretamente com tooltip nos três tipos, inclusive em Publicação');
   await openAllFilters(page);
   const closedSuggestions = [],
     observeClosed = message => {

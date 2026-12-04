@@ -16,7 +16,7 @@ Cada tipo tem colunas, filtros e ordenações próprios. Trocar o tipo reinicia 
 
 Digite palavras do objeto, do órgão ou outros termos no campo de busca e pressione **Enter** ou o botão de lupa. Os atalhos `/` e `Ctrl+K` (`⌘K` no macOS) levam ao campo de busca. Durante a consulta, o botão de lupa vira **Cancelar pesquisa**.
 
-Ao abrir a página sem critérios, a aplicação mostra os documentos mais recentes do tipo escolhido.
+Ao abrir a página sem critérios, a aplicação mostra os documentos atualizados mais recentemente no PNCP do tipo escolhido. As ordenações **Mais recentes** e **Mais antigas** seguem a data de atualização do registro, não a de publicação.
 
 ### Buscas prontas e buscas salvas
 

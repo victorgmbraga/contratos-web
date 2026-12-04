@@ -89,7 +89,8 @@ export function renderItemResults(el, results, estimated, byDiscount = false) {
       ['Comparação com o estimado', difference ?? '—'],
       ...(discount ? [['Desconto homologado', `${quantity(result.percentual_desconto)}%`]] : []),
       ...(result.moeda_estrangeira
-        ? [[`Valor em ${result.moeda_estrangeira}`, quantity(result.valor_nominal_moeda_estrangeira)]]
+        ? // O PNCP informa a cotação: reais por uma unidade da moeda estrangeira.
+          [[`Cotação de ${result.moeda_estrangeira} (R$)`, quantity(result.valor_nominal_moeda_estrangeira)]]
         : [])
     ]) {
       const field = el('div');

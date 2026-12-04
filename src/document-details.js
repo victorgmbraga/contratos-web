@@ -6,7 +6,8 @@ import {
   isPlainObject,
   controlDocument,
   documentPortalLink,
-  validDocumentIdentity
+  validDocumentIdentity,
+  secretZero
 } from './adapter.js';
 import { isExactJsonNumber } from './exact-json.js';
 import { assert } from './errors.js';
@@ -337,6 +338,8 @@ export function joinOrganizationFields(fields, source = 'indexed') {
 }
 export function indexedDocumentFields(record) {
   assert(isPlainObject(record), 'INVALID_UPSTREAM', 'Documento PNCP inválido.', 502);
+  if (secretZero(record.indicador_orcamento_sigiloso, record.valor_total_estimado))
+    record = { ...record, valor_total_estimado: null };
   const type = scalarText(record.document_type),
     fields = [],
     seen = new Set();

@@ -42,6 +42,8 @@ export function plain(value, leaf = plainLeaf) {
   }
   return output;
 }
+/** Com orçamento sigiloso, o PNCP informa 0 no lugar do valor estimado; zero ali não é um valor real. */
+export const secretZero = (secret, value) => secret === true && /^-?0+(?:\.0*)?$/.test(String(value));
 export function decimalText(value) {
   if (value !== null && value !== undefined && scalarText(value) === null)
     fail('INVALID_UPSTREAM', 'Campo monetário com tipo incompatível no PNCP.', 502);
@@ -265,11 +267,7 @@ function projectRow(raw, identify, includeRaw) {
     document = conflict ? null : indexed;
   const estimated = decimalText(raw.valor_total_estimado);
   Object.assign(result, {
-    // Com orçamento sigiloso, o PNCP informa 0 no lugar do valor estimado; zero ali não é um valor real.
-    valor_total_estimado:
-      raw.indicador_orcamento_sigiloso === true && estimated !== null && /^-?0(?:\.0*)?$/.test(estimated)
-        ? null
-        : estimated,
+    valor_total_estimado: secretZero(raw.indicador_orcamento_sigiloso, estimated) ? null : estimated,
     valor_total_homologado: decimalText(raw.valor_total_homologado),
     tem_resultado: typeof raw.tem_resultado === 'boolean' ? raw.tem_resultado : null,
     link_sistema_origem: conflict ? null : safeLink(raw.link_sistema_origem),

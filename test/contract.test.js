@@ -250,6 +250,18 @@ test('DATA-03: ExactJsonNumber escalar em opções, protótipos seguros, aninham
   assert.equal(indexed.find(f => f.field === 'valor_extra')?.value, '100000');
   assert.equal(indexed.find(f => f.field === 'valor_texto')?.type, 'text');
   assert.equal(indexed.find(f => f.field === 'constructor')?.title, 'Constructor');
+  for (const [sigiloso, present] of [
+    [true, false],
+    [false, true]
+  ])
+    assert.equal(
+      indexedDocumentFields(
+        parse(
+          `{"document_type":"edital","indicador_orcamento_sigiloso":${sigiloso},"valor_total_estimado":0.0,"objeto_compra":"x"}`
+        )
+      ).some(f => f.field === 'valor_total_estimado'),
+      present
+    );
 
   let deep = { valorExtra: parse('1.5e2'), toString: 'ok' };
   for (let i = 0; i < 600; i++) deep = { n: deep };
