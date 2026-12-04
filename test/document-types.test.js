@@ -1333,4 +1333,16 @@ test('Detalhe de compra totalmente sigilosa sem resultado não exibe o zero do v
       shown ? '0.0000' : null
     );
   }
+  // Valores malformados continuam recusados como resposta inválida do PNCP, sem virar zero sigiloso.
+  for (const value of ['[0]', '{"toString":null}'])
+    await assert.rejects(
+      fixture(
+        () =>
+          new Response(
+            `{"numeroControlePNCP":"01234567000189-1-000057/2025","valorTotalEstimado":${value},"orcamentoSigilosoCodigo":3,"existeResultado":false}`,
+            { headers: { 'Content-Type': 'application/json' } }
+          )
+      ).service.documentDetails(purchase),
+      { code: 'INVALID_UPSTREAM' }
+    );
 });

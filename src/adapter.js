@@ -43,7 +43,7 @@ export function plain(value, leaf = plainLeaf) {
   return output;
 }
 /** Com orçamento sigiloso, o PNCP informa 0 no lugar do valor estimado; zero ali não é um valor real. */
-export const secretZero = (secret, value) => secret === true && /^-?0+(?:\.0*)?$/.test(String(value));
+export const secretZero = (secret, value) => secret === true && /^-?0+(?:\.0*)?$/.test(scalarText(value));
 export function decimalText(value) {
   if (value !== null && value !== undefined && scalarText(value) === null)
     fail('INVALID_UPSTREAM', 'Campo monetário com tipo incompatível no PNCP.', 502);
