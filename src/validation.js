@@ -218,14 +218,19 @@ function validateFiltersForCapabilities(filters, caps, documentType = 'edital') 
       assert(
         typeof value === 'string' && value.length > 0 && value.length <= 256 && !value.includes('|'),
         'INVALID_TYPE',
-        `${name} exige string única.`
+        `${name} exige string única.`,
+        400,
+        { field: name }
       );
-    if (name === 'codigo_ibge') assert(/^\d{7}$/.test(value), 'INVALID_DOMAIN', 'codigo_ibge exige sete dígitos.');
+    if (name === 'codigo_ibge')
+      assert(/^\d{7}$/.test(value), 'INVALID_DOMAIN', 'codigo_ibge exige sete dígitos.', 400, { field: name });
     if (name.startsWith('resultado_percentual_desconto_'))
       assert(
         compareDecimal(value, '100') <= 0,
         'INVALID_DOMAIN',
-        'Percentual de desconto deve estar entre 0 e 100, sem o símbolo %.'
+        'Percentual de desconto deve estar entre 0 e 100, sem o símbolo %.',
+        400,
+        { field: name }
       );
     out[name] = value;
   }

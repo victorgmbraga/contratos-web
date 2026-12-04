@@ -562,8 +562,11 @@ export function createFiltersPanel({
       editor.error.hidden = false;
     }
     if (editor.selected) {
-      editor.visibleOptions = null;
-      if (openFilterEditor === editor) renderChoices(editor);
+      // Não substitui uma busca no PNCP já digitada no campo.
+      if (editor.cap.domain_kind !== 'suggest' || editor.input.value.trim().length < 3) {
+        editor.visibleOptions = null;
+        if (openFilterEditor === editor) renderChoices(editor);
+      }
     } else {
       input.replaceChildren();
       const empty = el('option', 'Selecionar');
@@ -597,7 +600,8 @@ export function createFiltersPanel({
   }
   async function loadFilterOptions(editor, signal, source) {
     const token = ++editor.loadSeq;
-    editor.input.disabled = true;
+    // Campos com sugestões aceitam digitação enquanto a lista inicial carrega.
+    editor.input.disabled = editor.cap.domain_kind !== 'suggest';
     editor.input.setAttribute('aria-busy', 'true');
     try {
       const domains = await (source || getDomains(signal, editor.cap.name));
@@ -783,7 +787,9 @@ export function createFiltersPanel({
           { type: editor.draft.document_type, field: editor.cap.name, q, size: 20 },
           { signal: controller.signal }
         );
-        if (currentEditor(editor) && token === editor.suggestSeq) showSuggestions(editor, [{ options: result.items }]);
+        // Sem a relação do IBGE, as sugestões do PNCP para município também trazem IDs internos.
+        const items = editor.municipal ? result.items.filter(option => /^\d{7}$/.test(option.id)) : result.items;
+        if (currentEditor(editor) && token === editor.suggestSeq) showSuggestions(editor, [{ options: items }]);
       } catch (error) {
         if (error.name !== 'AbortError' && currentEditor(editor) && token === editor.suggestSeq) {
           editor.suggestFailed = true;

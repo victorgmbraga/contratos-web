@@ -45,7 +45,7 @@ O build e o servidor de desenvolvimento usam `public/browser-config.json`.
 | Chave | Padrão | Efeito |
 | --- | --- | --- |
 | `PNCP_READ_TIMEOUT_SECONDS` | `30` | Timeout da requisição à fonte, incluindo a leitura |
-| `PNCP_OPERATION_TIMEOUT_SECONDS` | `120` | Prazo total da operação, incluindo fila e tentativas |
+| `PNCP_OPERATION_TIMEOUT_SECONDS` | `120` | Prazo total da operação a partir da vaga no Worker, incluindo a fila de chamadas ao PNCP e as tentativas |
 | `PNCP_FULL_EXPORT_TIMEOUT_SECONDS` | `900` | Prazo da exportação completa em JSON, da busca inicial à geração do arquivo |
 | `PNCP_MAX_RETRIES` | `2` | Novas tentativas após a chamada inicial; `0` desativa novas tentativas |
 | `PNCP_MAX_CONCURRENT_REQUESTS` | `2` | Chamadas simultâneas à fonte por Worker |

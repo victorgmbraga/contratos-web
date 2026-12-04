@@ -1132,7 +1132,7 @@ test('HEADER-UI-07: opções atrasadas não roubam o foco de outro campo', async
   const opening = ui.columnAction('orgao_nome', 'filter');
   try {
     await settle();
-    assert.equal(ui.focusedField(), 'filter-field-orgaos');
+    assert.equal(ui.focusedField(), 'filter-orgaos');
     ui.field('data_publicacao_inicio').focus();
     release();
     await opening;

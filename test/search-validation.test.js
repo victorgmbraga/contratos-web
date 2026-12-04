@@ -175,3 +175,14 @@ test('SEARCH-07: arrays esparsos e normativos acima do limite são rejeitados na
   assert.throws(() => validateDomains('edital', ['1'.repeat(257)], null, cfg), { code: 'INVALID_DOMAIN' });
   assert.doesNotThrow(() => validateDomains('edital', ['1'.repeat(256)], null, cfg));
 });
+
+test('Erros de valor de filtro indicam o campo para o painel mostrar e focar', () => {
+  for (const [name, value] of [
+    ['codigo_ibge', '530010'],
+    ['resultado_percentual_desconto_min', '101']
+  ])
+    assert.throws(() => validateFilters({ [name]: value }, config(), 'edital'), {
+      code: 'INVALID_DOMAIN',
+      details: { field: name }
+    });
+});
