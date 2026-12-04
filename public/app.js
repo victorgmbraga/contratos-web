@@ -371,9 +371,12 @@ export function createApplicationUI(
       (searchFocusReturn || cancelHadFocus) &&
       (cancelHadFocus || document.activeElement === $('cancel-button') || document.activeElement === document.body)
     ) {
+      // Um controle oculto (ex.: no popover Mais já fechado) devolve o foco a Pesquisar.
       const target = searchFocusReturn;
       searchFocusReturn = null;
-      (target && !target.hidden && !target.disabled ? target : $('search-button')).focus({ preventScroll: true });
+      (target?.getClientRects().length && !target.disabled ? target : $('search-button')).focus({
+        preventScroll: true
+      });
     } else if (!busy) searchFocusReturn = null;
   }
   function openDialog(id) {
@@ -1053,6 +1056,8 @@ export function createApplicationUI(
       return loadPage(page || state.query.page, page ? 'replace' : 'push', false);
     });
     $('cancel-button').addEventListener('click', () => {
+      // Ao cancelar, o foco vai a Pesquisar, não ao controle que iniciou a consulta.
+      searchFocusReturn = null;
       state.abort?.abort();
     });
     $('cancel-export-button').addEventListener('click', () => {

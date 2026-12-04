@@ -263,8 +263,13 @@ function projectRow(raw, identify, includeRaw) {
     indexed = identify(raw, url),
     conflict = indexed === conflictingIdentity,
     document = conflict ? null : indexed;
+  const estimated = decimalText(raw.valor_total_estimado);
   Object.assign(result, {
-    valor_total_estimado: decimalText(raw.valor_total_estimado),
+    // Com orçamento sigiloso, o PNCP informa 0 no lugar do valor estimado; zero ali não é um valor real.
+    valor_total_estimado:
+      raw.indicador_orcamento_sigiloso === true && estimated !== null && /^-?0(?:\.0*)?$/.test(estimated)
+        ? null
+        : estimated,
     valor_total_homologado: decimalText(raw.valor_total_homologado),
     tem_resultado: typeof raw.tem_resultado === 'boolean' ? raw.tem_resultado : null,
     link_sistema_origem: conflict ? null : safeLink(raw.link_sistema_origem),

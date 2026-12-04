@@ -168,8 +168,8 @@ try {
     await applied;
     await page.waitForFunction(() => !document.querySelector('#export-button').disabled);
     assert.equal(new URL(page.url()).searchParams.get('ufs'), 'DF');
+    // Publicação só filtra (a ordenação nativa do PNCP segue a atualização): o botão abre o painel direto.
     await page.getByRole('button', { name: 'Filtrar Publicação', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Filtrar por esta coluna', exact: true }).click();
     await page.waitForFunction(() => document.activeElement?.id === 'filter-data_publicacao_inicio');
     await filter('data_publicacao_inicio').fill('2026-01-01');
     applied = waitQuery(

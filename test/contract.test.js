@@ -70,6 +70,20 @@ test('DATA-01: precisão decimal, identificadores e ausência preservados', () =
   assert.equal(d.valor_total_homologado, '0');
   assert.equal(d.tem_resultado, false);
   assert.equal(d.orgao_nome, null);
+  // Orçamento sigiloso: o zero informado pelo PNCP não é exibido nem exportado como valor.
+  for (const [sigiloso, value, expected] of [
+    [true, '0.0', null],
+    [true, '1500.50', '1500.50'],
+    [false, '0.0', '0.0']
+  ])
+    assert.equal(
+      project(
+        parse(
+          `{"id":1,"document_type":"edital","indicador_orcamento_sigiloso":${sigiloso},"valor_total_estimado":${value}}`
+        )
+      ).valor_total_estimado,
+      expected
+    );
 });
 test('UI-03: caminho PNCP preserva /app e links executáveis são rejeitados', () => {
   assert.equal(safeLink('/editais/123/2026/1', true), 'https://pncp.gov.br/app/editais/123/2026/1');

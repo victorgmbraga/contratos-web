@@ -32,10 +32,10 @@ export const columns = [
   column('data_publicacao_pncp', 'Publicação', 'date', {
     visible: true,
     width: 145,
-    native_order: { asc: 'data', desc: '-data' },
     native_range: ['data_publicacao_inicio', 'data_publicacao_fim']
   }),
-  column('data_atualizacao_pncp', 'Atualização', 'date'),
+  // `data`/`-data` do PNCP ordenam pela última atualização do registro, não pela publicação.
+  column('data_atualizacao_pncp', 'Atualização', 'date', { native_order: { asc: 'data', desc: '-data' } }),
   // Em editais, o índice do PNCP usa a vigência para o período de recebimento de propostas.
   column('data_inicio_vigencia', 'Início das propostas', 'datetime', {
     width: 175,

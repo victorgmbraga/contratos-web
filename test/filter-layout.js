@@ -9,8 +9,10 @@ export async function assertFilterLayout(page) {
   for (const width of [320, 390, 768, 1057, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     // Espera o cabeçalho estabilizar: a troca de breakpoint aplica estilos e move controles em quadros seguidos.
+    // A emulação do Chromium pode atualizar matchMedia antes dos estilos; o campo de busca indica o breakpoint aplicado.
     await page.waitForFunction(
       () =>
+        getComputedStyle(document.querySelector('#search')).fontSize === (innerWidth <= 700 ? '16px' : '13px') &&
         new Promise(resolve => {
           const snapshot = () =>
             [...document.querySelectorAll('#app-header *')].map(node => node.getBoundingClientRect().top).join();

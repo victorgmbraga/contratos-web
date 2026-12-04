@@ -48,7 +48,7 @@ O seletor usa as opções oferecidas pelo portal oficial em [editais](https://pn
 
 | Tipo | Ordenações disponíveis |
 | --- | --- |
-| Todos | `-data` (mais recentes), `data` (mais antigas), `relevancia` (relevância, com ou sem texto de busca) |
+| Todos | `-data` (mais recentes), `data` (mais antigas), `relevancia` (relevância, com ou sem texto de busca). `data` e `-data` seguem a data de atualização do registro no PNCP, não a de publicação; por isso a ordenação pelo título da tabela fica na coluna Atualização |
 | Edital | `numero_controle_pncp` (controle PNCP), `-valor_total_estimado` (valor total estimado) |
 | Ata | `valor` (maior valor), `-valor` (menor valor) |
 | Contrato | `numero_contratacao` (número da contratação), `numero_controle_pncp` (controle PNCP), `data_inicio_vigencia` (início da vigência), `valor_global` (valor global) |

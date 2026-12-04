@@ -1211,11 +1211,11 @@ test('ORDER-UI-02: relevância sem texto funciona nos três tipos pela URL e pel
   }
 });
 
-test('ORDER-UI-03: ordenar pela coluna Publicação pesquisa com o texto digitado', async () => {
+test('ORDER-UI-03: ordenar pela coluna Atualização pesquisa com o texto digitado', async () => {
   const ui = await interfaceFixture();
   const search = ui.nodes.get('search');
   search.value = 'firewall';
-  await ui.columnAction('data_publicacao_pncp', 'asc');
+  await ui.columnAction('data_atualizacao_pncp', 'asc');
   assert.equal(search.value, 'firewall');
   assert.equal(ui.requests.at(-1).q, 'firewall');
   assert.equal(ui.requests.at(-1).order, 'data');
