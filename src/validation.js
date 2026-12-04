@@ -209,7 +209,8 @@ function validateFiltersForCapabilities(filters, caps, documentType = 'edital') 
         `${name} exige uma única opção do domínio.`
       );
     } else if (cap.type === 'boolean') assert(typeof value === 'boolean', 'INVALID_TYPE', `${name} exige booleano.`);
-    else if (cap.type === 'date') assert(validDate(value), 'INVALID_DATE', `${name} exige data real AAAA-MM-DD.`);
+    else if (cap.type === 'date')
+      assert(validDate(value), 'INVALID_DATE', `${name} exige data real AAAA-MM-DD.`, 400, { field: name });
     else if (cap.type === 'decimal')
       assert(validDecimal(value), 'INVALID_DECIMAL', `${name} exige decimal como string com ponto.`);
     else if (cap.type === 'integer')

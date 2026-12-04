@@ -827,8 +827,10 @@ export function createFiltersPanel({
   }
   function recentChoices(editor, text) {
     const term = normalizedOptionText(text);
+    // Recentes antigos podem trazer IDs internos de município; o filtro usa só o código IBGE.
     return recents
       .list(editor.cap.name)
+      .filter(option => !editor.municipal || /^\d{7}$/.test(option.id))
       .map(option => ({ ...option, label: (editor.municipal && municipalities.get(option.id)?.label) || option.label }))
       .filter(option => !term || normalizedOptionText(option.label).includes(term));
   }

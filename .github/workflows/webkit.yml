@@ -66,7 +66,7 @@ jobs:
         if: failure() && steps.webkit_tests.conclusion == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-failure-webkit
+          name: browser-failure-webkit-${{ github.run_attempt }}
           path: ${{ runner.temp }}/webkit-diagnostics
           if-no-files-found: warn
           retention-days: 7

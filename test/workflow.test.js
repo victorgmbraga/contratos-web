@@ -87,7 +87,7 @@ test('WORKFLOW-01: Chromium e Firefox validam em paralelo o mesmo build, sem rec
   assert.match(browser, /id: browser_tests\n {8}run: npm run test:browser -- --skip-build/);
   assert.match(browser, /CONTRATOS_QA_DIAGNOSTICS_DIR: \$\{\{ runner\.temp \}\}\/browser-diagnostics/);
   assert.match(browser, /if: failure\(\) && steps\.browser_tests\.conclusion == 'failure'/);
-  assert.match(browser, /name: browser-failure-\$\{\{ matrix\.browser \}\}/);
+  assert.match(browser, /name: browser-failure-\$\{\{ matrix\.browser \}\}-\$\{\{ github\.run_attempt \}\}/);
 });
 
 test('WORKFLOW-02: Pages depende de toda a validação e publica somente o artefato testado da main', async () => {

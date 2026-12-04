@@ -177,12 +177,10 @@ test('SEARCH-07: arrays esparsos e normativos acima do limite são rejeitados na
 });
 
 test('Erros de valor de filtro indicam o campo para o painel mostrar e focar', () => {
-  for (const [name, value] of [
-    ['codigo_ibge', '530010'],
-    ['resultado_percentual_desconto_min', '101']
+  for (const [name, value, code] of [
+    ['codigo_ibge', '530010', 'INVALID_DOMAIN'],
+    ['resultado_percentual_desconto_min', '101', 'INVALID_DOMAIN'],
+    ['data_publicacao_inicio', '10000-01-01', 'INVALID_DATE']
   ])
-    assert.throws(() => validateFilters({ [name]: value }, config(), 'edital'), {
-      code: 'INVALID_DOMAIN',
-      details: { field: name }
-    });
+    assert.throws(() => validateFilters({ [name]: value }, config(), 'edital'), { code, details: { field: name } });
 });
