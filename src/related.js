@@ -65,7 +65,9 @@ export function projectRelated(resource, record, purchase) {
         text(record, 'documentoAtaTitulo') ??
         text(record, 'tituloDocumentoContrato') ??
         text(record, 'tituloDocumentoTermoContrato') ??
-        text(record, 'numeroTermoContrato'),
+        text(record, 'numeroTermoContrato') ??
+        // Eventos de empenho não trazem título; o sequencial distingue inclusões no mesmo instante.
+        (positive(text(record, 'sequencialEmpenho')) ? `Empenho ${text(record, 'sequencialEmpenho')}` : null),
       data_evento: text(record, 'logManutencaoDataInclusao'),
       justificativa: text(record, 'justificativa')?.trim() || 'Exigência Legal'
     };

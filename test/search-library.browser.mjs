@@ -93,6 +93,23 @@ try {
     assert.equal(await page.locator('#saved-searches .search-library-choice').count(), 0);
     assert.equal(await page.locator('#save-search-status').innerText(), 'Busca “Firewall” removida.');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'save-search-name');
+    // Sem nome nem texto, buscas com critérios diferentes não se substituem.
+    const saveUnnamed = async () => {
+      await page.locator('#search').fill('');
+      await open();
+      await page.locator('#save-search-form button[type=submit]').click();
+      await page.keyboard.press('Escape');
+    };
+    await page.keyboard.press('Escape');
+    await saveUnnamed();
+    await saveUnnamed();
+    await page.locator('#status').selectOption('encerradas', { force: true });
+    await saveUnnamed();
+    await open();
+    assert.deepEqual(await page.locator('#saved-searches .search-library-name').allInnerTexts(), [
+      'Busca sem texto (2)',
+      'Busca sem texto'
+    ]);
     assert.deepEqual(errors, []);
     await context.close();
   }

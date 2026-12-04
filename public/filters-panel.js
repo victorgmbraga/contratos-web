@@ -721,7 +721,8 @@ export function createFiltersPanel({
   }
   async function toggleFilterChoice(editor, option) {
     if (!currentEditor(editor) || editor.input.disabled) return;
-    const ids = optionIds(option),
+    // Município usa só o código IBGE principal, mesmo que um recente antigo agrupe variantes.
+    const ids = editor.municipal ? [option.id] : optionIds(option),
       label = option.label;
     for (const id of ids) selectedLabels.set(labelKey(editor.draft.document_type, editor.cap.name, id), label);
     const keys = new Set(ids.map(variantKey)),

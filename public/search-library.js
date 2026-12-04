@@ -253,8 +253,13 @@ export function initializeSearchLibrary({
   form.addEventListener('submit', event => {
     event.preventDefault();
     const query = current(),
-      label = name.value.trim() || query.q.trim().slice(0, MAX_NAME) || 'Busca sem texto';
-    const search = querySearch(query, schema);
+      search = querySearch(query, schema),
+      base = query.q.trim().slice(0, MAX_NAME) || 'Busca sem texto',
+      saved = new Map(store.list().map(entry => [entry.name, entry.search]));
+    // Sem nome informado, uma busca com outros critérios não substitui a que já usa o nome padrão.
+    let label = name.value.trim() || base;
+    for (let n = 2; !name.value.trim() && saved.has(label) && saved.get(label) !== search; n++)
+      label = `${base.slice(0, MAX_NAME - 6)} (${n})`;
     try {
       readSearch(search, schema, size);
     } catch {

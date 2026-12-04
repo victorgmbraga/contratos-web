@@ -946,6 +946,11 @@ export function createDetailsPanel({
         card.append(block);
         async function load() {
           if (signal.aborted) return;
+          // Ocultar o botão focado levaria o foco ao body; ele passa ao bloco do resultado.
+          if (document.activeElement === retryResult) {
+            block.tabIndex = -1;
+            block.focus();
+          }
           retryResult.hidden = true;
           setLoadStatus(status, 'Consultando o resultado no PNCP…', true);
           block.setAttribute('aria-busy', 'true');
