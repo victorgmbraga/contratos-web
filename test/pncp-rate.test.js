@@ -186,3 +186,152 @@ test('RATE-02: chamadas já em espera respeitam Retry-After recebido por outra o
     next.finish();
   }
 });
+
+test('RATE-06: primeiro plano passa à frente de pré-carga em segundo plano também na fila de ritmo', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10000 });
+  const cfg = config({ PNCP_MAX_CONCURRENT_REQUESTS: 2, PNCP_REQUESTS_PER_SECOND: 2 }),
+    starts = [];
+  const client = new PncpClient(cfg, {
+    fetcher: async url => {
+      starts.push({ path: new URL(url).pathname, at: Date.now() });
+      return Response.json({ ok: true });
+    }
+  });
+  const bg1 = operation(cfg, undefined, undefined, 'background'),
+    bg2 = operation(cfg, undefined, undefined, 'background'),
+    fg = operation(cfg, undefined, undefined, 'foreground');
+  try {
+    const first = client.get('https://pncp.gov.br/background-1', bg1);
+    const second = client.get('https://pncp.gov.br/background-2', bg2);
+    const search = client.get('https://pncp.gov.br/foreground', fg);
+    await settle();
+    assert.deepEqual(starts, [{ path: '/background-1', at: 10000 }]);
+    t.mock.timers.tick(500);
+    await settle();
+    assert.deepEqual(starts, [
+      { path: '/background-1', at: 10000 },
+      { path: '/foreground', at: 10500 }
+    ]);
+    t.mock.timers.tick(500);
+    await settle();
+    assert.deepEqual(starts, [
+      { path: '/background-1', at: 10000 },
+      { path: '/foreground', at: 10500 },
+      { path: '/background-2', at: 11000 }
+    ]);
+    await Promise.all([first, second, search]);
+    assert.equal(client.active, 0);
+    assert.equal(client.queue.length, 0);
+    assert.equal(client.slotTimer, null);
+  } finally {
+    bg1.finish();
+    bg2.finish();
+    fg.finish();
+  }
+});
+
+test('RATE-07: requisição em fila não inicia depois de Retry-After definido por outra chamada em voo', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10000 });
+  const cfg = config({ PNCP_MAX_CONCURRENT_REQUESTS: 2, PNCP_REQUESTS_PER_SECOND: 100000 }),
+    events = [],
+    gates = new Map();
+  const client = new PncpClient(cfg, {
+    fetcher: url => {
+      const path = new URL(url).pathname;
+      events.push({ event: 'fetch', path, at: Date.now() });
+      if (path === '/req0' || path === '/req1') {
+        const gate = Promise.withResolvers();
+        gates.set(path, gate);
+        return gate.promise;
+      }
+      return Promise.resolve(Response.json({ ok: true }));
+    },
+    logger: entry => {
+      if (entry.status === 429) events.push({ event: '429', at: Date.now() });
+    }
+  });
+  const op0 = operation(cfg),
+    op1 = operation(cfg),
+    op2 = operation(cfg);
+  try {
+    const req0 = client.get('https://pncp.gov.br/req0', op0, true);
+    t.mock.timers.tick(1);
+    const req1 = client.get('https://pncp.gov.br/req1', op1),
+      rejected = assert.rejects(req1, error => error.code === 'PNCP_UNAVAILABLE');
+    const req2 = client.get('https://pncp.gov.br/req2', op2);
+    await settle();
+    t.mock.timers.tick(1);
+    // Mesmo resolvendo req0 (204) e o 429 de req1 no mesmo turno, req2 nunca inicia depois do 429 antes do Retry-After.
+    gates.get('/req0').resolve(new Response(null, { status: 204 }));
+    gates.get('/req1').resolve(new Response(null, { status: 429, headers: { 'Retry-After': '5' } }));
+    await Promise.all([req0, rejected, req2]);
+    const limitedIndex = events.findIndex(item => item.event === '429');
+    const req2Index = events.findIndex(item => item.event === 'fetch' && item.path === '/req2');
+    assert(limitedIndex >= 0 && req2Index >= 0);
+    assert(req2Index < limitedIndex || events[req2Index].at >= events[limitedIndex].at + 5000);
+  } finally {
+    op0.finish();
+    op1.finish();
+    op2.finish();
+  }
+});
+
+test('RATE-08: falha de orçamento que aborta irmãs na fila não sobrescreve o intervalo de outra chamada', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10000 });
+  const cfg = config({ PNCP_MAX_CONCURRENT_REQUESTS: 2, PNCP_REQUESTS_PER_SECOND: 2 }),
+    starts = [],
+    shared = new AbortController();
+  let budgetCalls = 0;
+  const budget = {
+    reserveRequest() {
+      if (++budgetCalls > 0) {
+        t.mock.timers.setTime(Date.now() + 500);
+        shared.abort(new Error('budget'));
+        throw new Error('budget');
+      }
+    },
+    consumeBytes() {}
+  };
+  const client = new PncpClient(cfg, {
+    fetcher: async url => {
+      starts.push({ path: new URL(url).pathname, at: Date.now() });
+      return Response.json({ ok: true });
+    }
+  });
+  const first = operation(cfg),
+    failA = operation(cfg, shared.signal, undefined, 'foreground', budget),
+    failB = operation(cfg, shared.signal, undefined, 'foreground', budget),
+    other1 = operation(cfg),
+    other2 = operation(cfg);
+  try {
+    const p0 = client.get('https://pncp.gov.br/first', first);
+    const pA = assert.rejects(client.get('https://pncp.gov.br/fail-a', failA), /budget/);
+    const pB = assert.rejects(client.get('https://pncp.gov.br/fail-b', failB), /budget/);
+    const p1 = client.get('https://pncp.gov.br/other-1', other1);
+    const p2 = client.get('https://pncp.gov.br/other-2', other2);
+    await settle();
+    t.mock.timers.tick(500);
+    await settle();
+    assert.deepEqual(starts, [
+      { path: '/first', at: 10000 },
+      { path: '/other-1', at: 11000 }
+    ]);
+    t.mock.timers.tick(500);
+    await settle();
+    assert.deepEqual(starts, [
+      { path: '/first', at: 10000 },
+      { path: '/other-1', at: 11000 },
+      { path: '/other-2', at: 11500 }
+    ]);
+    await Promise.all([p0, pA, pB, p1, p2]);
+    assert.equal(client.active, 0);
+    assert.equal(client.queue.length, 0);
+    assert.equal(client.slotTimer, null);
+  } finally {
+    first.finish();
+    failA.finish();
+    failB.finish();
+    other1.finish();
+    other2.finish();
+  }
+});

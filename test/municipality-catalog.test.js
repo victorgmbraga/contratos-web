@@ -84,4 +84,50 @@ test('MUNICIPALITIES-05: o carregador publicado busca o asset ao lado do módulo
   assert.match(urls[0], /\/public\/municipios-ibge\.json$/);
   const failing = fetchMunicipalityCatalog(async () => new Response('', { status: 404 }));
   await assert.rejects(failing(), /Não foi possível carregar a relação de municípios/);
+  // Cancelamento travado do corpo em erro HTTP não bloqueia a rejeição nem a próxima tentativa.
+  let cancelled = false;
+  const stalledCancel = fetchMunicipalityCatalog(
+    async () =>
+      /** @type {Response} */ ({
+        ok: false,
+        body: {
+          cancel: () => {
+            cancelled = true;
+            return new Promise(() => {});
+          }
+        }
+      })
+  );
+  await assert.rejects(stalledCancel(), /Não foi possível carregar a relação de municípios/);
+  assert.equal(cancelled, true);
+});
+
+test('MUNICIPALITIES-06: requisição ou leitura presa expira pelo prazo e permite nova tentativa', async () => {
+  let attempts = 0,
+    seenSignal;
+  const catalog = createMunicipalityCatalog(
+    fetchMunicipalityCatalog((_url, init) => {
+      attempts++;
+      seenSignal = init?.signal;
+      if (attempts === 1)
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+        });
+      if (attempts === 2)
+        return Promise.resolve(
+          /** @type {Response} */ ({
+            ok: true,
+            json: () => new Promise(() => {})
+          })
+        );
+      return Promise.resolve(Response.json(data));
+    }, 25)
+  );
+  await assert.rejects(catalog.load(), error => error?.name === 'TimeoutError');
+  assert.equal(seenSignal?.aborted, true);
+  await assert.rejects(catalog.load(), error => error?.name === 'TimeoutError');
+  assert.equal(seenSignal?.aborted, true);
+  const loaded = await catalog.load();
+  assert.equal(loaded.length, 5571);
+  assert.equal(attempts, 3);
 });

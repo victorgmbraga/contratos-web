@@ -56,10 +56,28 @@ export function createMunicipalityCatalog(loadData) {
 }
 
 /** Busca na relação carregada pelo navegador, a partir do arquivo publicado com a aplicação. */
-export function fetchMunicipalityCatalog(fetcher = globalThis.fetch) {
+export function fetchMunicipalityCatalog(fetcher = globalThis.fetch, timeoutMs = 15000) {
   return async () => {
-    const response = await fetcher(new URL('./municipios-ibge.json', import.meta.url));
-    if (!response.ok) throw new Error('Não foi possível carregar a relação de municípios.');
-    return response.json();
+    const signal = AbortSignal.timeout(timeoutMs);
+    const response = await fetcher(new URL('./municipios-ibge.json', import.meta.url), { signal });
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      throw new Error('Não foi possível carregar a relação de municípios.');
+    }
+    return new Promise((resolve, reject) => {
+      const onAbort = () => {
+        response.body?.cancel(signal.reason).catch(() => {});
+        reject(signal.reason);
+      };
+      if (signal.aborted) {
+        onAbort();
+        return;
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+      Promise.resolve()
+        .then(() => response.json())
+        .then(resolve, reject)
+        .finally(() => signal.removeEventListener('abort', onAbort));
+    });
   };
 }

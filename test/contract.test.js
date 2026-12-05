@@ -73,6 +73,7 @@ test('DATA-01: precisão decimal, identificadores e ausência preservados', () =
   // Orçamento sigiloso: o zero informado pelo PNCP não é exibido nem exportado como valor.
   for (const [sigiloso, value, expected] of [
     [true, '0.0', null],
+    [true, '0e-4', null],
     [true, '1500.50', '1500.50'],
     [false, '0.0', '0.0']
   ])
@@ -250,14 +251,16 @@ test('DATA-03: ExactJsonNumber escalar em opções, protótipos seguros, aninham
   assert.equal(indexed.find(f => f.field === 'valor_extra')?.value, '100000');
   assert.equal(indexed.find(f => f.field === 'valor_texto')?.type, 'text');
   assert.equal(indexed.find(f => f.field === 'constructor')?.title, 'Constructor');
-  for (const [sigiloso, present] of [
-    [true, false],
-    [false, true]
+  for (const [sigiloso, value, present] of [
+    [true, '0.0', false],
+    [true, '0e-4', false],
+    [false, '0.0', true],
+    [false, '0e-4', true]
   ])
     assert.equal(
       indexedDocumentFields(
         parse(
-          `{"document_type":"edital","indicador_orcamento_sigiloso":${sigiloso},"valor_total_estimado":0.0,"objeto_compra":"x"}`
+          `{"document_type":"edital","indicador_orcamento_sigiloso":${sigiloso},"valor_total_estimado":${value},"objeto_compra":"x"}`
         )
       ).some(f => f.field === 'valor_total_estimado'),
       present

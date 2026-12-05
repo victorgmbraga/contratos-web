@@ -5567,3 +5567,50 @@ test('EXPORT-FOCUS-AND-WINDOW-TOOLTIP: exportação desktop preserva foco e tool
   await new Promise(resolve => setTimeout(resolve, 200));
   assert.equal(tooltip.hidden, true);
 });
+
+test('FOCUS-CLEAR-CHILD-01: limpar filtro e expandir detalhes de empenho preservam foco de teclado', async () => {
+  let childGate = Promise.withResolvers();
+  const ui = await interfaceFixture({
+    childHandler: async (payload, options, core) => {
+      await childGate.promise;
+      return core.contractChild(payload.document, payload.resource, payload.sequence, options.signal);
+    }
+  });
+  await ui.nodes.get('filters-button').fire('click');
+  const srpField = ui.nodes.get('filter-field-srp'),
+    srpInput = ui.nodes.get('filter-srp'),
+    srpClear = srpField.children[0].children[1];
+  srpInput.value = 'true';
+  await srpInput.fire('change');
+  assert.equal(srpClear.hidden, false);
+  srpClear.focus();
+  await srpClear.fire('click');
+  assert.equal(srpClear.hidden, true);
+  assert.equal(ui.focusedField(), 'filter-srp');
+
+  // Quando o controle está desabilitado ao limpar, o foco permanece no bloco do campo.
+  srpInput.value = 'true';
+  await srpInput.fire('change');
+  srpInput.disabled = true;
+  srpClear.focus();
+  await srpClear.fire('click');
+  assert.equal(srpClear.hidden, true);
+  assert.equal(ui.focusedField(), 'filter-field-srp');
+  assert.equal(srpField.tabIndex, -1);
+
+  await ui.openDocument(project(demoContracts[0]));
+  const card = ui.nodes.get('detail-panel-empenhos').children[2].children[0],
+    button = card.children[2];
+  button.focus();
+  const pending = button.fire('click');
+  await tick();
+  assert.notEqual(button.disabled, true);
+  assert.equal(button.getAttribute('aria-disabled'), 'true');
+  assert.equal(ui.activeElement(), button);
+  await button.fire('click');
+  assert.equal(ui.childRequests.length, 1);
+  childGate.resolve();
+  await pending;
+  assert.equal(button.getAttribute('aria-disabled'), null);
+  assert.equal(ui.activeElement(), button);
+});

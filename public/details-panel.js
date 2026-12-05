@@ -437,7 +437,7 @@ export function createDetailsPanel({
                 button.setAttribute('aria-expanded', String(!extra.hidden));
                 if (extra.hidden || fetched) return;
                 busy = true;
-                button.disabled = true;
+                button.setAttribute('aria-disabled', 'true');
                 extra.replaceChildren(el('p', 'Consultando o PNCP…', 'panel-note'));
                 try {
                   const data = await schedule(async () => {
@@ -474,7 +474,7 @@ export function createDetailsPanel({
                   }
                 } finally {
                   busy = false;
-                  button.disabled = false;
+                  button.removeAttribute('aria-disabled');
                 }
               });
             }

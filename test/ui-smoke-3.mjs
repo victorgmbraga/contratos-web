@@ -45,10 +45,15 @@ try {
     await page.locator(`#detail-tab-${resource}`).click();
     const section = page.locator(`#detail-panel-${resource}`);
     assert.equal(await section.locator('.related-card').count(), 1);
-    await section.locator('.related-card > button').first().click();
+    const toggle = section.locator('.related-card > button').first();
+    if (resource === 'empenhos') {
+      await toggle.focus();
+      await page.keyboard.press('Enter');
+    } else await toggle.click();
     await section.locator('.related-extra').waitFor({ state: 'visible' });
     if (resource === 'termos') await section.locator('.related-extra a').first().waitFor();
     else await section.locator('.related-extra dl').waitFor();
+    if (resource === 'empenhos') assert.equal(await toggle.evaluate(node => document.activeElement === node), true);
     check(`Contrato exibe ${resource} e consulta os detalhes do registro selecionado`);
   }
   await page.locator('#detail-tab-detalhes').click();

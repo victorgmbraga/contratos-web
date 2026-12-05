@@ -127,8 +127,10 @@ try {
   assert.equal(page.url(), filterUrl);
   assert.equal(await page.locator('#filter-srp').inputValue(), 'false');
   assert.equal(await control('filter-srp').locator('.select-value').innerText(), 'Não');
-  await page.locator('#filter-field-srp .filter-reset').click();
+  await page.locator('#filter-field-srp .filter-reset').focus();
+  await page.keyboard.press('Enter');
   assert.equal(await control('filter-srp').locator('.select-value').innerText(), 'Selecionar');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'filter-srp-control');
   await page.locator('label[for="filter-srp-control"]').click();
   await control('filter-srp').press('Escape');
   assert.equal(await page.locator('#filters-dialog').evaluate(node => node.open), true);

@@ -1319,12 +1319,13 @@ test('DOCUMENTS-31: contratos de ata conferem numeroControlePncpAta e sinalizado
 
 test('Detalhe de compra totalmente sigilosa sem resultado não exibe o zero do valor estimado', async () => {
   const purchase = { type: 'edital', cnpj: '01234567000189', ano: '2025', sequencial: '57' };
-  for (const [code, result, shown] of [
-    [3, false, false],
-    [3, true, true],
-    [1, false, true]
+  for (const [code, result, value, shown] of [
+    [3, false, '0.0000', false],
+    [3, false, '0e-4', false],
+    [3, true, '0.0000', true],
+    [1, false, '0.0000', true]
   ]) {
-    const text = `{"numeroControlePNCP":"01234567000189-1-000057/2025","objetoCompra":"Obra","valorTotalEstimado":0.0000,"orcamentoSigilosoCodigo":${code},"existeResultado":${result},"orgaoEntidade":{"cnpj":"01234567000189","razaoSocial":"Órgão"},"unidadeOrgao":{"nomeUnidade":"Unidade"}}`;
+    const text = `{"numeroControlePNCP":"01234567000189-1-000057/2025","objetoCompra":"Obra","valorTotalEstimado":${value},"orcamentoSigilosoCodigo":${code},"existeResultado":${result},"orgaoEntidade":{"cnpj":"01234567000189","razaoSocial":"Órgão"},"unidadeOrgao":{"nomeUnidade":"Unidade"}}`;
     const detail = await fixture(
       () => new Response(text, { headers: { 'Content-Type': 'application/json' } })
     ).service.documentDetails(purchase);
@@ -1334,7 +1335,7 @@ test('Detalhe de compra totalmente sigilosa sem resultado não exibe o zero do v
     );
   }
   // Valores malformados continuam recusados como resposta inválida do PNCP, sem virar zero sigiloso.
-  for (const value of ['[0]', '{"toString":null}'])
+  for (const value of ['[0]', '{"toString":null}', '"0."', '"0e1001"'])
     await assert.rejects(
       fixture(
         () =>

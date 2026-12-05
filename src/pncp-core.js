@@ -144,40 +144,82 @@ export class PncpClient {
     this.active = 0;
     this.queue = [];
     this.nextSlot = 0;
+    this.slotTimer = null;
     this.lastCall = null;
     this.fetcher = fetcher;
     this.fetchOptions = fetchOptions;
     this.unpagedCache = new Map();
   }
-  async acquire(signal, priority = 'foreground') {
+  async acquire(signal, priority = 'foreground', start = null) {
     if (signal.aborted) throw signal.reason;
-    if (this.active < this.config.PNCP_MAX_CONCURRENT_REQUESTS) {
-      this.active++;
-      return;
-    }
-    await new Promise((resolve, reject) => {
+    const rateLimited = Boolean(start);
+    const run = now => {
+      if (!start) {
+        this.active++;
+        return undefined;
+      }
+      return start(now, () => {
+        this.active++;
+        this.nextSlot = now + 1000 / this.config.PNCP_REQUESTS_PER_SECOND;
+      });
+    };
+    const now = Date.now();
+    if (
+      !this.queue.length &&
+      this.active < this.config.PNCP_MAX_CONCURRENT_REQUESTS &&
+      (!rateLimited || now >= this.nextSlot)
+    )
+      return run(now);
+    return new Promise((resolve, reject) => {
       const waiter = {
         priority,
-        resolve: () => {
+        rateLimited,
+        admit: at => {
           signal.removeEventListener('abort', abort);
-          resolve(undefined);
+          try {
+            resolve(run(at));
+          } catch (error) {
+            reject(error);
+          }
         }
       };
       const abort = () => {
         this.queue = this.queue.filter(w => w !== waiter);
+        if (!this.queue.length && this.slotTimer) {
+          clearTimeout(this.slotTimer);
+          this.slotTimer = null;
+        } else this.dispatch();
         reject(signal.reason);
       };
       signal.addEventListener('abort', abort, { once: true });
       this.queue.push(waiter);
+      this.dispatch();
     });
   }
+  dispatch() {
+    while (this.queue.length && this.active < this.config.PNCP_MAX_CONCURRENT_REQUESTS) {
+      // Foreground work preempts background prefetches; FIFO within each class.
+      let index = this.queue.findIndex(waiter => waiter.priority === 'foreground');
+      if (index < 0) index = 0;
+      const next = this.queue[index],
+        now = Date.now(),
+        wait = next.rateLimited ? this.nextSlot - now : 0;
+      if (wait > 0) {
+        if (!this.slotTimer) {
+          this.slotTimer = setTimeout(() => {
+            this.slotTimer = null;
+            this.dispatch();
+          }, wait);
+        }
+        return;
+      }
+      this.queue.splice(index, 1);
+      next.admit(now);
+    }
+  }
   release() {
-    // Foreground work preempts background prefetches; FIFO within each class.
-    let index = this.queue.findIndex(waiter => waiter.priority === 'foreground');
-    if (index < 0) index = 0;
-    const next = this.queue.splice(index, 1)[0];
-    if (next) next.resolve();
-    else this.active--;
+    this.active--;
+    this.dispatch();
   }
   async readBody(response, op, signal = op.signal) {
     const reader = response.body?.getReader();
@@ -226,40 +268,49 @@ export class PncpClient {
   /** @returns {Promise<any>} */
   async get(url, op, allowNoContent = false) {
     const origin = new URL(url).origin;
+    const reserve = () => {
+      op.check();
+      assert(
+        ++op.requests <= this.config.PNCP_MAX_REQUESTS_PER_OPERATION,
+        'REQUEST_BUDGET',
+        'Limite de chamadas da operação excedido.',
+        422
+      );
+      op.budget?.reserveRequest();
+    };
+    const send = (target, signal) =>
+      this.fetcher(target, {
+        ...this.fetchOptions,
+        signal,
+        redirect: this.fetchOptions.redirect ?? 'manual',
+        headers: { Accept: 'application/json', ...this.fetchOptions.headers }
+      });
     for (let attempt = 0; attempt <= this.config.PNCP_MAX_RETRIES; attempt++) {
       op.check();
-      await this.acquire(op.signal, op.priority);
       let retryDelay = 0;
-      const started = Date.now();
+      const initial = await this.acquire(op.signal, op.priority, (now, commit) => {
+        reserve();
+        const signal = AbortSignal.any([op.signal, AbortSignal.timeout(this.config.PNCP_READ_TIMEOUT_SECONDS * 1000)]);
+        commit();
+        let response;
+        try {
+          response = Promise.resolve(send(url, signal));
+        } catch (error) {
+          response = Promise.reject(error);
+        }
+        response.catch(() => {});
+        return { signal, started: now, response };
+      });
+      const { signal, started } = initial;
       let status = null;
       try {
-        for (;;) {
-          op.check();
-          const wait = this.nextSlot - Date.now();
-          if (wait <= 0) {
-            this.nextSlot = Date.now() + 1000 / this.config.PNCP_REQUESTS_PER_SECOND;
-            break;
-          }
-          await delay(wait, op.signal);
-        }
-        const signal = AbortSignal.any([op.signal, AbortSignal.timeout(this.config.PNCP_READ_TIMEOUT_SECONDS * 1000)]);
         let current = url;
         let response;
         for (let redirects = 0; redirects <= 3; redirects++) {
-          op.check();
-          assert(
-            ++op.requests <= this.config.PNCP_MAX_REQUESTS_PER_OPERATION,
-            'REQUEST_BUDGET',
-            'Limite de chamadas da operação excedido.',
-            422
-          );
-          op.budget?.reserveRequest();
-          response = await this.fetcher(current, {
-            ...this.fetchOptions,
-            signal,
-            redirect: this.fetchOptions.redirect ?? 'manual',
-            headers: { Accept: 'application/json', ...this.fetchOptions.headers }
-          });
+          if (redirects > 0) {
+            reserve();
+            response = await send(current, signal);
+          } else response = await initial.response;
           if (response.type === 'opaque' || response.type === 'opaqueredirect' || response.status === 0) {
             await response.body?.cancel();
             fail(
@@ -302,7 +353,14 @@ export class PncpClient {
                 : 0;
           const bounded = Number.isFinite(seconds) ? Math.min(seconds, MAX_RETRY_AFTER_MS) : 0;
           retryDelay = Math.max(bounded, 500 * 2 ** attempt + Math.random() * 200);
-          if (status === 429) this.nextSlot = Math.max(this.nextSlot, Date.now() + retryDelay);
+          if (status === 429) {
+            this.nextSlot = Math.max(this.nextSlot, Date.now() + retryDelay);
+            if (this.slotTimer) {
+              clearTimeout(this.slotTimer);
+              this.slotTimer = null;
+              this.dispatch();
+            }
+          }
           await response.body?.cancel();
           if (attempt === this.config.PNCP_MAX_RETRIES)
             fail(

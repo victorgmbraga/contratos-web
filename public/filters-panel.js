@@ -153,6 +153,13 @@ export function createFiltersPanel({
   function currentEditor(editor) {
     return editor.draft === state.draft && session.current('domains', editor.seq) && $('filters-dialog').open;
   }
+  function focusField(editor) {
+    if (!editor.input.disabled) editor.input.focus({ preventScroll: true });
+    else {
+      editor.area.tabIndex = -1;
+      editor.area.focus({ preventScroll: true });
+    }
+  }
   function syncFilterEditor(editor, preserveInput = false) {
     if (!editor) return;
     const value = state.draft.pncp_filters[editor.cap.name];
@@ -175,8 +182,11 @@ export function createFiltersPanel({
       if (editor.input.value) delete editor.input.dataset.empty;
       else editor.input.dataset.empty = 'true';
     }
-    editor.clear.hidden = value === undefined && !editor.invalid;
+    const hidingClear = value === undefined && !editor.invalid;
+    const clearFocused = hidingClear && document.activeElement === editor.clear;
+    editor.clear.hidden = hidingClear;
     refreshSelects(editor.input);
+    if (clearFocused) focusField(editor);
     updateDraftActions();
   }
   function updateDraftActions() {
@@ -361,10 +371,7 @@ export function createFiltersPanel({
     if (editor && currentEditor(editor)) {
       editor.group.open = true;
       editor.area.scrollIntoView({ block: 'center' });
-      if (editor.input.disabled) {
-        editor.area.tabIndex = -1;
-        editor.area.focus({ preventScroll: true });
-      } else editor.input.focus({ preventScroll: true });
+      focusField(editor);
     }
     await Promise.all(loads);
   }
