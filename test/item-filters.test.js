@@ -165,13 +165,3 @@ test('ITEM-FILTER-06: entradas inválidas e contexto de contratos são rejeitado
   );
   assert.equal(s.requests.length, 0);
 });
-
-test('ITEM-FILTER-08: detalhes da demonstração mantêm quantidade e páginas coerentes fora do conjunto', async () => {
-  const s = demo(),
-    purchase = { cnpj: '00000000000000', ano: '2026', sequencial: '65' };
-  const result = await s.details(purchase, 1, 100);
-  assert.equal(result.total_items, 0);
-  assert.deepEqual(result.data, []);
-  assert.equal(result.has_more, false);
-  await assert.rejects(s.details(purchase, 2, 100), e => e.code === 'PAGE_OUT_OF_RANGE');
-});

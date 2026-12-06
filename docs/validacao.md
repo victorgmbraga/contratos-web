@@ -134,11 +134,10 @@ O comando [`test/browser-smoke.mjs`](../test/browser-smoke.mjs) executa as segui
 | Service Worker | Atualização do worker legado, assets em cache para abas já abertas, build atual em novas abas, retenção de duas versões após atualização ou rollback e acesso à rede quando o armazenamento falha |
 | Build de produção | `dist-browser/`, assets e Worker na raiz e em subdiretório |
 | Layout | Cores, fontes, espaçamentos e bordas comparados com [`test/layout-baseline.json`](../test/layout-baseline.json), nos três tipos em 1440, 1068 e 390 pixels; o subdiretório conserva seus testes de assets, Worker e links |
-| CORS controlado | Uma verificação por navegador com duas origens locais, permissão e bloqueio de leitura e exposição de `Retry-After`, independente do caminho de hospedagem |
 | Exportação | [`test/browser-artifact.mjs`](../test/browser-artifact.mjs): download pelo menu e leitura do JSON com detalhes, itens e links de arquivos. No CSV, coleta de 10.000 documentos sintéticos, resposta da interface durante a operação, cancelamento e reutilização do Worker |
 | Bundles | Ausência de dependências de Node, variáveis do processo e fixtures de teste em produção |
 
-Esses ensaios servem arquivos estáticos e verificam a ausência de chamadas a uma API da hospedagem. A fonte de grande volume e os casos de falha são sintéticos. O teste de CORS usa requisições entre origens locais; a integração com o PNCP é verificada separadamente.
+Esses ensaios servem arquivos estáticos e verificam a ausência de chamadas a uma API da hospedagem. A fonte de grande volume e os casos de falha são sintéticos. O workflow de contrato com o PNCP confere CORS a partir da origem publicada.
 
 O teste isolado da tabela está em [`results-table.browser.mjs`](../test/results-table.browser.mjs). A referência visual mantém cores, fontes e espaçamentos; os papéis de display nativos da tabela e as bordas por célula representam sua estrutura semântica. Os testes de navegação utilizam identificadores da aplicação e papéis acessíveis.
 

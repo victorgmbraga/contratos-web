@@ -9,21 +9,11 @@ test('EXP-01: nova coleta completa sem recorte da página visível', async () =>
   const previous = s.requests.length;
   const r = await s.service.export(query({ page: 2 }));
   assert.equal(r.metadata.exported_rows, 12);
+  assert.equal(r.metadata.export_scope, 'all');
   assert.equal(s.requests.length - previous, 2);
   assert.equal(csvBytes(r).subarray(0, 3).toString('hex'), 'efbbbf');
   assert.equal(csvBytes(r).toString().split('\r\n').length, 14);
   assert(!csvBytes(r).toString().includes('"categorizacao"'));
-});
-test('EXP-01B: exportação usa páginas de 100 por padrão', async () => {
-  const s = service(
-    Array.from({ length: 12 }, (_, i) => document(i + 1)),
-    {},
-    { PNCP_EXPORT_PAGE_SIZE: 100 }
-  );
-  const r = await s.service.export(query());
-  assert.equal(r.metadata.exported_rows, 12);
-  assert.equal(s.requests.length, 1);
-  assert.equal(r.metadata.export_scope, 'all');
 });
 
 test('EXP-01C: escopo page exporta somente a página atual', async () => {

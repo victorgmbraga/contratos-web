@@ -54,6 +54,14 @@ test('DETAILS-COUNT-02: respeita o tamanho solicitado e rejeita página além do
   );
   assert.equal(s.requests.length, before + 1);
   assert(s.requests.at(-1).pathname.endsWith('/quantidade'));
+
+  const empty = detailsFixture(0);
+  await assert.rejects(
+    empty.service.details(purchase, 2, 100),
+    error => error.code === 'PAGE_OUT_OF_RANGE' && error.details.last_page === 1 && error.details.total_items === 0
+  );
+  assert.equal(empty.requests.length, 1);
+  assert(empty.requests[0].pathname.endsWith('/quantidade'));
 });
 
 test('DETAILS-COUNT-03: quantidade inválida ou indisponível não é interpretada como zero', async () => {

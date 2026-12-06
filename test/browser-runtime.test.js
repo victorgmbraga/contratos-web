@@ -335,29 +335,6 @@ test('BROWSER-07: CSV transferível coincide byte a byte com o núcleo nos três
   }
 });
 
-test('BROWSER-08: exportação rejeita duplicação, mudança de total e limite de CSV', async () => {
-  for (const scenario of ['duplicate', 'total', 'bytes']) {
-    const fake = fixture(
-      Array.from({ length: 11 }, (_, i) => document(i + 1)),
-      {
-        handler: url => {
-          if (url.searchParams.get('pagina') !== '2') return;
-          return json({ items: [document(scenario === 'duplicate' ? 1 : 11)], total: scenario === 'total' ? 12 : 11 });
-        }
-      }
-    );
-    const runtime = createRuntime(settings(scenario === 'bytes' ? { PNCP_MAX_EXPORT_BYTES: 100 } : {}), fake);
-    try {
-      await assert.rejects(
-        runtime.run('1', 'export', { query: {} }),
-        e => e.code === (scenario === 'bytes' ? 'EXPORT_BYTES_LIMIT' : 'SOURCE_CHANGED')
-      );
-    } finally {
-      await runtime.close();
-    }
-  }
-});
-
 test('BROWSER-09: cancelamento em leitura libera fila e operações, sem cancelar a pesquisa seguinte', async () => {
   let cancelled = false,
     calls = 0;

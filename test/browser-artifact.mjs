@@ -1,6 +1,5 @@
 import { diagnoseBrowserFailure } from './browser-diagnostics.js';
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import { readdir, readFile } from 'node:fs/promises';
 import { createStaticServer } from './static-server.js';
 import { launchTestBrowser } from './browser-launch.js';
@@ -30,14 +29,6 @@ console.log(
   'PASS Cabeçalhos de segurança do artefato (CSP, nosniff, referrer, cache imutável e versão do Service Worker)'
 );
 const browser = await launchTestBrowser();
-const cors = http.createServer((req, res) => {
-  if (req.url.startsWith('/allow')) res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Content-Type', 'application/json');
-  res.setHeader('Retry-After', '3');
-  if (req.url === '/allow-exposed') res.setHeader('Access-Control-Expose-Headers', 'Retry-After');
-  res.end('{"value":true}');
-});
-await new Promise(resolve => cors.listen(0, '127.0.0.1', resolve));
 try {
   for (const prefix of ['/', '/contratos-web/']) {
     const app = createStaticServer(new URL('../dist-browser/', import.meta.url), prefix);
@@ -242,43 +233,6 @@ try {
     }
   }
 
-  const corsPage = await browser.newPage();
-  try {
-    // Separate minimal origin: the application's CSP intentionally only permits PNCP.
-    await corsPage.goto(`http://127.0.0.1:${cors.address().port}/origin`);
-    const result = await corsPage.evaluate(
-      async ({ base }) => {
-        const out = {};
-        for (const route of ['/allow', '/deny', '/allow-exposed']) {
-          try {
-            const response = await fetch(base + route, {
-              mode: 'cors',
-              credentials: 'omit',
-              cache: 'no-store',
-              redirect: 'error',
-              headers: { Accept: 'application/json' }
-            });
-            out[route] = { json: await response.json(), after: response.headers.get('Retry-After') };
-          } catch (e) {
-            out[route] = { error: e.name };
-          }
-        }
-        return out;
-      },
-      { base: `http://localhost:${cors.address().port}` }
-    );
-    assert.equal(result['/allow'].json.value, true);
-    assert.equal(result['/allow'].after, null);
-    assert.equal(result['/deny'].error, 'TypeError');
-    assert.equal(result['/allow-exposed'].after, '3');
-    console.log('PASS CORS real entre duas origens, controle negativo e cabeçalho exposto');
-  } catch (error) {
-    await diagnoseBrowserFailure(error);
-    throw error;
-  } finally {
-    await corsPage.close();
-  }
-
   const assets = await readdir(new URL('../dist-browser-test/assets/', import.meta.url));
   const workerFile = assets.find(name => /^worker-.*\.js$/.test(name));
   assert(workerFile);
@@ -381,5 +335,4 @@ try {
   throw error;
 } finally {
   await browser.close();
-  await new Promise(resolve => cors.close(resolve));
 }

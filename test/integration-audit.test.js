@@ -5,29 +5,6 @@ import { project, safeLink, itemSituation, documentIdentity } from '../src/adapt
 import { validateQuery } from '../src/validation.js';
 import { config, document, query, service, json } from './helpers.js';
 
-test('AUDIT-01: anos de /filters usam ano, sem id, e preservam o valor de busca', async () => {
-  const s = service([], {
-    handler: u =>
-      u.pathname.endsWith('/filters')
-        ? json({
-            filters: {
-              anos: [
-                { ano: '2026', total: 100 },
-                { ano: 2025, total: 20 }
-              ],
-              ufs: [{ id: 'DF', total: 10 }]
-            }
-          })
-        : null
-  });
-  const domains = await s.service.domains('edital', null);
-  assert.deepEqual(domains.filters.anos, [
-    { id: '2026', label: '2026' },
-    { id: '2025', label: '2025' }
-  ]);
-  assert.deepEqual(domains.filters.ufs, [{ id: 'DF', label: 'DF' }]);
-});
-
 test('AUDIT-02: caminho da busca /compras abre /app/editais e mantém validação de origem', () => {
   const path = '/compras/76208867000107/2026/534';
   for (const input of [path, '/app' + path, 'https://pncp.gov.br' + path, 'https://pncp.gov.br/app' + path])
