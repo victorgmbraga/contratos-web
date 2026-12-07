@@ -7,6 +7,7 @@ import { browserSettings } from './src/browser/client.js';
 
 const root = fileURLToPath(new URL('./public/', import.meta.url));
 const workerFile = fileURLToPath(new URL('./src/browser/worker.js', import.meta.url));
+const configFile = new URL('./public/browser-config.json', import.meta.url);
 // O boot do tema é embutido no HTML (sem requisição extra antes da primeira pintura)
 // e autorizado na CSP pelo hash exato do conteúdo.
 const themeBoot = readFileSync(new URL('./public/theme-boot.js', import.meta.url), 'utf8')
@@ -91,7 +92,7 @@ const compactArguments = () => ({
   }
 });
 
-export default defineConfig(async ({ command, mode }) => {
+export default defineConfig(({ command, mode }) => {
   const standalone = mode === 'standalone';
   // O servidor de desenvolvimento injeta CSS e o cliente de HMR por <style> e WebSocket.
   // O artefato publicado usa CSS externo e mantém a política restritiva.
@@ -109,8 +110,8 @@ export default defineConfig(async ({ command, mode }) => {
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer'
   };
-  const config = async () => {
-    const input = JSON.parse(await readFile(new URL('./public/browser-config.json', import.meta.url), 'utf8'));
+  const config = raw => {
+    const input = JSON.parse(raw);
     const publicConfig = mode === 'test' ? { ...input, PNCP_REQUESTS_PER_SECOND: 100000 } : input;
     browserSettings(publicConfig);
     return JSON.stringify(publicConfig, null, 2) + '\n';
@@ -121,7 +122,7 @@ export default defineConfig(async ({ command, mode }) => {
     envDir: false,
     base: './',
     appType: 'mpa',
-    define: { __STANDALONE_CONFIG__: standalone ? (await config()).trim() : 'null' },
+    define: { __STANDALONE_CONFIG__: standalone ? config(readFileSync(configFile, 'utf8')).trim() : 'null' },
     resolve: standalone
       ? {
           alias: {
@@ -180,7 +181,7 @@ export default defineConfig(async ({ command, mode }) => {
             try {
               res.setHeader('Content-Type', 'application/json');
               res.setHeader('Cache-Control', 'no-store');
-              res.end(await config());
+              res.end(config(await readFile(configFile, 'utf8')));
             } catch {
               res.statusCode = 500;
               res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -189,7 +190,11 @@ export default defineConfig(async ({ command, mode }) => {
           });
         },
         async generateBundle(_options, bundle) {
-          this.emitFile({ type: 'asset', fileName: 'browser-config.json', source: await config() });
+          this.emitFile({
+            type: 'asset',
+            fileName: 'browser-config.json',
+            source: config(await readFile(configFile, 'utf8'))
+          });
           this.emitFile({
             type: 'asset',
             fileName: 'LICENSE',
