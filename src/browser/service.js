@@ -1,13 +1,8 @@
 import { PROTOCOL_VERSION } from './protocol.js';
+import { createWorker } from './worker-factory.js';
 
 /** @param {any} config Configuração pública, promessa ou função que a resolve. */
-export function createWorkerService(
-  config,
-  {
-    workerFactory = () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }),
-    startupTimeout = 15000
-  } = {}
-) {
+export function createWorkerService(config, { workerFactory = createWorker, startupTimeout = 15000 } = {}) {
   let worker,
     ready,
     configPromise = null,

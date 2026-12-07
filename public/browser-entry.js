@@ -16,11 +16,11 @@ const loadConfig = ({ signal } = {}) =>
     if (!response.ok) throw new Error('Não foi possível carregar a configuração pública.');
     return response.json();
   });
-const service = createWorkerService(loadConfig);
+const service = createWorkerService(__STANDALONE_CONFIG__ ?? loadConfig);
 window.addEventListener('pagehide', event => {
   if (!event.persisted) service.close();
 });
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+if (__STANDALONE_CONFIG__ === null && 'serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register(new URL('./sw.js', document.baseURI)).catch(() => {});
 }
 initializeButtonMotion(document);

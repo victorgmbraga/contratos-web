@@ -1,6 +1,7 @@
 node_modules/
 dist-browser/
 dist-browser-test/
+dist-html/
 .playwright/
 .env
 coverage/

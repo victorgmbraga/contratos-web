@@ -25,13 +25,14 @@ async function stage(name, run) {
 }
 if (skipBuild)
   await Promise.all(
-    ['../dist-browser/index.html', '../dist-browser-test/index.html'].map(path =>
+    ['../dist-browser/index.html', '../dist-browser-test/index.html', '../dist-html/contratos-web.html'].map(path =>
       access(new URL(path, import.meta.url))
     )
   );
 else {
   await stage('build-test', () => build({ mode: 'test' }));
   await stage('build-production', () => build());
+  await stage('build-standalone', () => build({ mode: 'standalone' }));
 }
 
 // Ordem aproximada do mais longo para o mais curto, para distribuir melhor entre os processos.
@@ -44,6 +45,7 @@ const files = [
   'theme.browser.mjs',
   'filter-labels.browser.mjs',
   'browser-artifact.mjs',
+  'standalone.browser.mjs',
   'select-menu.browser.mjs',
   'details-overflow.browser.mjs',
   'detail-links.browser.mjs',

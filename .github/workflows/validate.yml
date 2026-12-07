@@ -51,6 +51,7 @@ jobs:
           path: |
             dist-browser/
             dist-browser-test/
+            dist-html/
           if-no-files-found: error
           retention-days: 1
       - name: Preparar artefato para publicação

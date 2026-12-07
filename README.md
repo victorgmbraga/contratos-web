@@ -2,6 +2,8 @@
 
 Aplicação para pesquisar editais e avisos de contratações, atas de registro de preços e contratos públicos no Portal Nacional de Contratações Públicas (PNCP). Executa inteiramente no navegador e consulta diretamente as APIs do PNCP.
 
+Use o [site publicado](https://contratos-web.net.br/) ou baixe [contratos-web.html](https://github.com/victorgmbraga/contratos-web/releases/latest/download/contratos-web.html) e abra o arquivo no navegador. As consultas ao PNCP exigem internet.
+
 ## Funcionalidades
 
 - Busca por texto, filtros e ordenações compatíveis com cada tipo de documento.
@@ -34,7 +36,8 @@ Abra [http://127.0.0.1:8000](http://127.0.0.1:8000) (ou `http://localhost:8000`)
 | `npm test` | Executar os testes automatizados |
 | `npm run test:coverage` | Executar os testes e conferir a cobertura mínima |
 | `npm run build` | Gerar a distribuição estática em `dist-browser/` |
-| `npm run build:qa` | Gerar os builds de produção e de teste (`dist-browser/` e `dist-browser-test/`) |
+| `npm run build:html` | Gerar o arquivo único `dist-html/contratos-web.html` |
+| `npm run build:qa` | Gerar a distribuição estática, o build de teste e o HTML único |
 | `npm run preview` | Servir o build localmente |
 | `npm run test:budget` | Conferir os limites de tamanho do build (requer `npm run build`) |
 | `npm run format` | Formatar o código com Prettier |

@@ -2,8 +2,9 @@
 
 As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/). A versão fica em [`package.json`](package.json); o site publicado acompanha a `main`.
 
-## Próxima versão
+## 2.11.0 — 2026-12-07
 
+- Adiciona `npm run build:html` para gerar um HTML único que abre diretamente no navegador. O arquivo `contratos-web.html` é anexado às releases do GitHub.
 - Reforça o núcleo PNCP, o foco de teclado e o catálogo de municípios: o zero de orçamento sigiloso também é reconhecido em notação científica (como `0e-4`) em detalhes indexados, detalhes nativos e itens, mantendo a rejeição de valores malformados; requisições de primeiro plano passam à frente da pré-carga em segundo plano também na fila de ritmo, com admissão síncrona ao envio para respeitar `Retry-After` e preservar o intervalo em falhas de orçamento; limpar um filtro pelo botão de limpeza devolve o foco ao controle do campo (ou ao seu bloco, se desabilitado); expandir detalhes de registros filhos de contrato (como empenhos) usa `aria-disabled` durante o carregamento para manter o foco no botão; e o carregamento do catálogo de municípios aplica prazo de 15 s na requisição e na leitura do corpo para liberar o fallback e novas tentativas.
 - Amplia o orçamento de tamanho para 53 KiB no JavaScript da aplicação e 88 KiB no JavaScript total (gzip): o build já estava no teto (49,75 e 82,99 KiB), e cada correção pequena exigia compensar bytes. Worker e CSS mantêm os limites.
 - Corrige dados exibidos e exportados: a ordenação **Mais recentes**/**Mais antigas** do PNCP segue a data de atualização do registro, então a ordenação pelo título da tabela passa de **Publicação** para **Atualização**; o zero que o PNCP informa no valor estimado de editais e itens com orçamento sigiloso (sem resultado) deixa de aparecer como valor na tabela, nos detalhes, na aba **Itens**, no CSV e na exportação completa; o resultado de item em moeda estrangeira passa a rotular a cotação em reais; eventos de empenho no histórico do contrato mostram o sequencial do empenho.

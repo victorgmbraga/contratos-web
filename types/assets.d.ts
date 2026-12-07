@@ -1,2 +1,3 @@
-// The static distribution imports styles directly; the bundler resolves them.
-declare module '*.css';
+/// <reference types="vite/client" />
+
+declare const __STANDALONE_CONFIG__: object | null;

@@ -12,6 +12,7 @@ export default [
     ignores: [
       'dist-browser/**',
       'dist-browser-test/**',
+      'dist-html/**',
       'node_modules/**',
       'coverage/**',
       '.npm-cache/**',
@@ -46,6 +47,10 @@ export default [
     // Filter validation deliberately scans control characters in input values.
     files: ['src/validation.js'],
     rules: { 'no-control-regex': 'off' }
+  },
+  {
+    files: ['public/browser-entry.js'],
+    languageOptions: { globals: { __STANDALONE_CONFIG__: 'readonly' } }
   },
   {
     // Runs before the module graph and stays ES5 so it never blocks the first paint.

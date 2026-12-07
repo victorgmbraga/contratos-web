@@ -29,7 +29,7 @@ A imagem social fica em `public/og-image.png` (1200×630) e é copiada para a ra
 
 ## GitHub Pages
 
-O workflow [`validate.yml`](../.github/workflows/validate.yml) valida pull requests e publica pushes para `main`, com opção de execução manual. O job `validate` usa Node.js 24, instalação reproduzível, formatação, lint, tipos e testes com cobertura, gera os builds de produção e de teste uma vez e confere o orçamento de tamanho. O artefato `browser-builds-<tentativa>` é baixado pelos jobs de Chromium e Firefox, executados em paralelo e sem recompilar. O job `deploy` depende da validação e dos dois navegadores, baixa esse mesmo build para conferência e publica o pacote de `dist-browser/` preparado pelo job `validate`. Reexecutar apenas o deploy reutiliza o pacote da validação enquanto os artefatos estiverem disponíveis. Depois da publicação, verifica o HTML, a configuração, o Service Worker, a imagem social e os assets no domínio público, comparando conteúdo e tipo HTTP ao build validado. A verificação faz até oito tentativas e não depende do PNCP. Uma falha nessa etapa sinaliza erro depois de o deploy já ter ocorrido. Só `main` é publicada, fora de pull requests; outras branches podem ser validadas manualmente, mas não são publicadas.
+O workflow [`validate.yml`](../.github/workflows/validate.yml) valida pull requests e publica pushes para `main`, com opção de execução manual. O job `validate` usa Node.js 24, instalação reproduzível, formatação, lint, tipos e testes com cobertura, gera os builds de produção, de teste e de HTML único uma vez e confere o orçamento de tamanho. O artefato `browser-builds-<tentativa>` é baixado pelos jobs de Chromium e Firefox, executados em paralelo e sem recompilar. O job `deploy` depende da validação e dos dois navegadores, baixa esse mesmo build para conferência e publica o pacote de `dist-browser/` preparado pelo job `validate`. Reexecutar apenas o deploy reutiliza o pacote da validação enquanto os artefatos estiverem disponíveis. Depois da publicação, verifica o HTML, a configuração, o Service Worker, a imagem social e os assets no domínio público, comparando conteúdo e tipo HTTP ao build validado. A verificação faz até oito tentativas e não depende do PNCP. Uma falha nessa etapa sinaliza erro depois de o deploy já ter ocorrido. Só `main` é publicada, fora de pull requests; outras branches podem ser validadas manualmente, mas não são publicadas.
 
 O workflow [`webkit.yml`](../.github/workflows/webkit.yml) roda a suíte em WebKit semanalmente ou sob demanda e não publica no Pages.
 
@@ -43,6 +43,12 @@ Para configurar uma publicação:
 Sem domínio próprio, um repositório de projeto usa um caminho como `/contratos-web/`. A conta pode exigir aprovação do ambiente `github-pages`; a configuração do workflow concede as permissões de Pages e identidade necessárias à publicação.
 
 O GitHub Pages não interpreta `_headers`. A CSP e a política de referrer do HTML são aplicadas; cabeçalhos HTTP adicionais e controle de cache dependem do provedor.
+
+## HTML único nas releases
+
+Execute `npm run build:html` para gerar `dist-html/contratos-web.html`. O arquivo inclui a página de pesquisa, o JavaScript, o Worker, o CSS, o ícone, as buscas prontas e o catálogo de municípios. A configuração de `public/browser-config.json` é incorporada no build. Abra o arquivo baixado diretamente no navegador. As consultas e os downloads de documentos exigem acesso ao PNCP pela internet.
+
+Publique uma release cuja tag aponte para o commit da versão. O workflow [`release-html.yml`](../.github/workflows/release-html.yml) compila essa tag e anexa `contratos-web.html` à release. O site segue o fluxo de publicação da `main` no GitHub Pages.
 
 ## Outros provedores e cabeçalhos
 
