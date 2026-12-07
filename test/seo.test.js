@@ -38,7 +38,7 @@ test('SEO-01: a página inicial declara canônica e metadados sociais', () => {
     ['og:type', 'website'],
     ['og:site_name', 'Contratos Web'],
     ['og:locale', 'pt_BR'],
-    ['og:title', 'Contratos Web · Pesquisa PNCP'],
+    ['og:title', 'Contratos Web'],
     ['og:description', description],
     ['og:url', 'https://contratos-web.net.br/'],
     ['og:image', 'https://contratos-web.net.br/og-image.png'],
@@ -49,7 +49,7 @@ test('SEO-01: a página inicial declara canônica e metadados sociais', () => {
     assert.equal(metaContent(index, 'property', property), expected, property);
   for (const [name, expected] of [
     ['twitter:card', 'summary_large_image'],
-    ['twitter:title', 'Contratos Web · Pesquisa PNCP'],
+    ['twitter:title', 'Contratos Web'],
     ['twitter:description', description],
     ['twitter:image', 'https://contratos-web.net.br/og-image.png']
   ])
