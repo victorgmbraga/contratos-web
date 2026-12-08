@@ -88,17 +88,30 @@ export const fmt = value => Number(value).toLocaleString('pt-BR');
 
 export async function checkDescendingValue(call, type) {
   const order = type === 'edital' ? '-valor_total_estimado' : 'valor';
-  const { data } = await call('execute', { query: { document_type: type, order, size: 10 } });
-  const values = data.map(row => row.valor_total_estimado).filter(value => value != null);
-  let descending = false;
-  for (let i = 1; i < values.length; i++) {
-    const comparison = compareDecimal(values[i - 1], values[i]);
-    expect(comparison >= 0, `${order}: ${values[i - 1]} veio antes de ${values[i]}`);
-    if (comparison > 0) descending = true;
+  const samples =
+    type === 'ata'
+      ? [
+          { size: 100 },
+          { size: 100, status: 'vigente', q: 'material de expediente' },
+          { size: 100, status: 'vigente', q: 'medicamento' }
+        ]
+      : [{ size: 10 }];
+  const counts = [];
+  for (const sample of samples) {
+    const { data } = await call('execute', { query: { document_type: type, order, ...sample } });
+    const values = data.map(row => row.valor_total_estimado).filter(value => value != null);
+    const scope = sample.q ? ` (vigentes, “${sample.q}”)` : '';
+    const detail = `${values.length} de ${data.length} registros com valor estimado${scope}`;
+    let descending = false;
+    for (let i = 1; i < values.length; i++) {
+      const comparison = compareDecimal(values[i - 1], values[i]);
+      expect(comparison >= 0, `${order}${scope}: ${values[i - 1]} veio antes de ${values[i]}`);
+      if (comparison > 0) descending = true;
+    }
+    if (descending) return `${order}: ${detail}, em ordem decrescente`;
+    counts.push(detail);
   }
-  const detail = `${values.length} de ${data.length} registros com valor estimado`;
-  if (!descending) throw new AppError('INCONCLUSIVE_SAMPLE', `${order}: ${detail}, sem dois valores distintos.`);
-  return `${order}: ${detail}, em ordem decrescente`;
+  throw new AppError('INCONCLUSIVE_SAMPLE', `${order}: ${counts.join(' | ')}, sem dois valores distintos.`);
 }
 
 async function probePncp(url, { signal, fetcher = fetch, origin }) {

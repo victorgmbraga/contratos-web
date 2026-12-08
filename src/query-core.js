@@ -462,7 +462,7 @@ export class QueryService {
         seen = new Set();
       for (let page = 1; page <= Math.ceil(total / size); page++)
         items.push(...(await this.checkedItemPage(purchase, page, size, total, op, seen)));
-      if (total > size)
+      if (total >= size)
         assert(
           (await this.client.itemQuantity(purchase, op)) === total,
           'SOURCE_CHANGED',

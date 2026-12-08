@@ -93,7 +93,8 @@ test('WORKFLOW-01: Chromium e Firefox validam em paralelo o mesmo build, sem rec
 test('WORKFLOW-02: Pages depende de toda a validação e publica somente o artefato testado da main', async () => {
   const deploy = jobs.get('deploy');
   assert(deploy);
-  assert.match(source, /cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}/);
+  assert.match(source, /^concurrency:\n {2}group: validate-\$\{\{ github\.ref \}\}\n {2}queue: max$/m);
+  assert.doesNotMatch(source, /cancel-in-progress:/);
   assert.match(deploy, /^ {4}timeout-minutes: \d+$/m);
   assert.deepEqual(needs(deploy).sort(), ['browser', 'validate']);
   assert.equal(

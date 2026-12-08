@@ -176,10 +176,35 @@ test('PNCP-CONTRACT-05: ordenação decrescente verifica valores exatos de edita
         const call = (_method, { query }) => service.execute(query);
         const outcome = await retryCheck(() => checkDescendingValue(call, type));
         assert.equal(outcome.status, expected, `${JSON.stringify(values)}: ${outcome.detail}`);
-        assert.equal(requests.length, 1);
-        assert.equal(requests[0].searchParams.get('tipos_documento'), type);
-        assert.equal(requests[0].searchParams.get('ordenacao'), order);
+        assert.equal(requests.length, type === 'ata' && expected === 'inconclusiva' ? 3 : 1);
+        for (const { searchParams } of requests) {
+          assert.equal(searchParams.get('tipos_documento'), type);
+          assert.equal(searchParams.get('ordenacao'), order);
+        }
       }
+    });
+  }
+});
+
+test('PNCP-CONTRACT-05B: atas sem valores na amostra geral são conferidas em buscas delimitadas', async t => {
+  for (const values of [
+    ['9007199254740993.02', '9007199254740993.01'],
+    ['100', '200']
+  ]) {
+    await t.test(values.join(', '), async () => {
+      const samples = [];
+      const call = async (_method, { query }) => {
+        samples.push(query);
+        const rows = query.q === 'medicamento' ? values : [null, null];
+        return { data: rows.map(value => ({ valor_total_estimado: value })) };
+      };
+      const result = await retryCheck(() => checkDescendingValue(call, 'ata'));
+      assert.equal(result.status, values[0] === '100' ? 'falhou' : 'ok');
+      assert.deepEqual(samples, [
+        { document_type: 'ata', order: 'valor', size: 100 },
+        { document_type: 'ata', order: 'valor', size: 100, status: 'vigente', q: 'material de expediente' },
+        { document_type: 'ata', order: 'valor', size: 100, status: 'vigente', q: 'medicamento' }
+      ]);
     });
   }
 });

@@ -315,6 +315,29 @@ test('FULL-12: coleta de itens usa duas contagens e verifica páginas e total fi
   }
 });
 
+test('FULL-12B: exportação detecta aumento de itens após uma única página cheia', async () => {
+  const items = Array.from({ length: 101 }, (_, i) => ({ numeroItem: i + 1 }));
+  let total = 100;
+  const { service, requests } = demoService({
+    fail: url => {
+      if (url.pathname === '/api/search') return Response.json({ total: 1, items: [demoDocuments[0]] });
+      if (url.pathname.endsWith('/itens/quantidade')) return Response.json(total);
+      if (url.pathname.endsWith('/itens')) {
+        total = items.length;
+        return Response.json(items.slice(0, Number(url.searchParams.get('tamanhoPagina'))));
+      }
+      return null;
+    }
+  });
+  const [entry] = exportJson(await run(service)).documentos;
+  assert.equal(requests.filter(url => url.pathname.endsWith('/itens/quantidade')).length, 2);
+  assert.equal(entry.itens, null);
+  assert.deepEqual(
+    entry.erros.map(({ secao, codigo }) => [secao, codigo]),
+    [['itens', 'SOURCE_CHANGED']]
+  );
+});
+
 test('FULL-13: itens repetidos entre páginas ou sem número deixam a seção com erro', async () => {
   for (const repeated of ['001', null]) {
     const { service, requests } = fixtureService([document(1)], {

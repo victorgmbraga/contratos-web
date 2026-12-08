@@ -901,6 +901,7 @@ export function createDetailsPanel({
         itemsTitle = el('h3', 'Itens da contratação');
       retry.type = 'button';
       retry.hidden = true;
+      itemsTitle.tabIndex = -1;
       toolbar.append(itemsTitle, retry);
       section.append(toolbar);
       const itemStatus = el('p', 'Preparando consulta de itens…', 'items-status'),
@@ -997,6 +998,7 @@ export function createDetailsPanel({
         const current = () =>
             session.current('detail', token) && request === itemSeq && !detailController.signal.aborted,
           pageChanged = itemsLoaded && target !== page;
+        if (document.activeElement === retry) itemsTitle.focus({ preventScroll: true });
         retry.hidden = true;
         pagination.setBusy(true);
         setLoadStatus(itemStatus, 'Consultando itens no PNCP…', itemsLoaded);

@@ -251,6 +251,38 @@ test('OPTIONS-DB-09: encerrar durante a abertura do banco fecha a conexão sem i
   assert.equal(closed, 1);
 });
 
+test('OPTIONS-DB-11: o cache reabre o banco após uma falha temporária de abertura', async () => {
+  const f = fixture();
+  const value = { filters: { ufs: [{ id: 'SP', label: 'São Paulo' }] }, warnings: [], partial_domains: [] };
+  let opens = 0;
+  const cache = createFilterOptionsCache({ call: async () => value }, schema(config()), {
+    getStorage: () => null,
+    indexedDB: {
+      open() {
+        if (++opens > 1) return f.indexedDB.open();
+        const request = {};
+        queueMicrotask(() => request.onblocked());
+        return request;
+      }
+    }
+  });
+  try {
+    const initial = await Promise.all([cache.get({ type: 'edital' }), cache.get({ type: 'ata' })]);
+    assert.deepEqual(initial, [value, value]);
+    assert.equal(opens, 1);
+    assert.equal(f.state.values.size, 0);
+
+    assert.deepEqual(await cache.get({ type: 'contrato' }), value);
+    assert.equal(opens, 2);
+    assert.deepEqual(
+      [...f.state.values.values()].map(entry => entry.value),
+      [value]
+    );
+  } finally {
+    cache.close();
+  }
+});
+
 test('OPTIONS-DB-06: timeout, objectStore ausente e reabertura após onversionchange', async () => {
   const late = {
     result: {

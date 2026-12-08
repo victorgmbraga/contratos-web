@@ -114,6 +114,25 @@ try {
           prefix
       );
       if (prefix === '/') {
+        await context.route(
+          'https://pncp.gov.br/api/pncp/v1/orgaos/00000000000000/compras/2026/1/itens/quantidade',
+          route => route.fulfill({ status: 500, headers: { 'Access-Control-Allow-Origin': '*' } }),
+          { times: 1 }
+        );
+        await page.goto(
+          `http://127.0.0.1:${app.server.address().port}/?detalhe=edital/00000000000000/2026/1&aba=itens`
+        );
+        const itemsPanel = page.locator('#detail-panel-itens'),
+          retryItems = itemsPanel.getByRole('button', { name: 'Tentar consultar itens' }),
+          itemsTitle = itemsPanel.getByRole('heading', { name: /^Itens da contratação/ });
+        await retryItems.waitFor();
+        await retryItems.press('Enter');
+        assert.equal(await itemsTitle.evaluate(node => node === document.activeElement), true);
+        await waitDirect();
+        await itemsPanel.locator('.item-card').first().waitFor();
+        assert.equal(await itemsTitle.evaluate(node => node === document.activeElement), true);
+        console.log('PASS Repetir consulta de itens pelo teclado mantém o foco na seção durante e após a consulta');
+
         const total = demoDocuments.filter(doc => doc.description.toLowerCase().includes('firewall')).length;
         await page.goto(`http://127.0.0.1:${app.server.address().port}/?q=firewall`);
         await page.waitForFunction(

@@ -112,7 +112,8 @@ export function createFilterOptionsCache(
   } catch {
     /* Storage may be blocked by the browser. */
   }
-  let databasePromise;
+  let databasePromise,
+    databaseOpeningFailed = false;
   function databaseReady() {
     if (!databasePromise) {
       const opening = openOptionsDatabase(indexedDB, {
@@ -120,7 +121,12 @@ export function createFilterOptionsCache(
           if (databasePromise === opening) databasePromise = undefined;
         },
         signal: controller.signal
-      }).catch(() => null);
+      })
+        .catch(() => null)
+        .then(db => {
+          if (db === null && databasePromise === opening) databaseOpeningFailed = true;
+          return db;
+        });
       databasePromise = opening;
     }
     return databasePromise;
@@ -374,6 +380,11 @@ export function createFilterOptionsCache(
   async function getValue(payload, signal = undefined, priority = 'background') {
     signal?.throwIfAborted();
     controller.signal.throwIfAborted();
+    // A leitura e a gravação compartilham a abertura. Uma consulta seguinte pode tentar de novo.
+    if (databaseOpeningFailed) {
+      databaseOpeningFailed = false;
+      databasePromise = undefined;
+    }
     const { key, domain, payload: request } = describe(payload, priority),
       cached = await waitFor(read(key), signal ? AbortSignal.any([signal, controller.signal]) : controller.signal);
     signal?.throwIfAborted();
