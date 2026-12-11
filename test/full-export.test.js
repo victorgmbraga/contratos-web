@@ -5,7 +5,7 @@ import { QueryService } from '../src/query-core.js';
 import { fullExport, FULL_EXPORT_LIMIT } from '../src/full-export.js';
 import { documentResources } from '../src/document-details.js';
 import { createRuntime } from '../src/browser/runtime.js';
-import { demoFetch, demoDocuments, demoContracts, demoDocumentRelated } from './demo-fixtures.js';
+import { demoFetch, demoDocuments, demoContracts, demoAtas, demoDocumentRelated } from './demo-fixtures.js';
 import { config, service as fixtureService, document, query } from './helpers.js';
 
 const fileDownload = u => /\/arquivos\/\d+$/.test(u.pathname);
@@ -931,4 +931,278 @@ test('FULL-21: exportação completa consulta instrumentos de cobrança frescos 
   assert.deepEqual(entry.erros, []);
   // 1 consulta do painel + 1 consulta da exportação (reutilizada na segunda página da exportação).
   assert.equal(requests.filter(url => url.pathname.endsWith('/instrumentocobranca')).length, 2);
+});
+
+const countedRecord = {
+  arquivos: n => ({ sequencialDocumento: n, titulo: `Anexo ${n}`, url: `https://pncp.gov.br/arquivos/${n}` }),
+  historico: n => ({ tituloDocumentoContrato: `Evento ${n}` }),
+  termos: n => ({ sequencialTermoContrato: n, numeroTermoContrato: String(n) })
+};
+const countedDocuments = { edital: demoDocuments, ata: demoAtas, contrato: demoContracts };
+const isTermFiles = url => /\/termos\/\d+\/arquivos$/.test(url.pathname);
+// Listagem com contagem separada cujo total passa de `before` para `after` logo depois de servir
+// a última página, como um registro acrescentado (ou removido) durante a coleta.
+function countedListing(type, resource, before, after, settings = {}, onRequest = () => {}) {
+  let available = before;
+  return demoService({
+    settings,
+    fail: url => {
+      onRequest(url);
+      if (url.pathname === '/api/search') return Response.json({ items: [countedDocuments[type][0]], total: 1 });
+      if (url.pathname.endsWith(`/${resource}/quantidade`)) return Response.json(available);
+      if (!url.pathname.endsWith(`/${resource}`) || isTermFiles(url)) return null;
+      const page = Number(url.searchParams.get('pagina'));
+      const start = (page - 1) * 50;
+      const records = Array.from({ length: Math.max(0, Math.min(50, before - start)) }, (_, i) =>
+        countedRecord[resource](start + i + 1)
+      );
+      if (page === Math.ceil(before / 50)) available = after;
+      return Response.json(records);
+    }
+  });
+}
+
+test('A exportação reconfere a contagem após a última página cheia das listagens com contagem separada', async () => {
+  for (const [type, resource] of [
+    ['edital', 'arquivos'],
+    ['edital', 'historico'],
+    ['ata', 'arquivos'],
+    ['ata', 'historico'],
+    ['contrato', 'termos'],
+    ['contrato', 'arquivos']
+  ])
+    for (const [before, after] of [
+      [50, 50],
+      [100, 100],
+      [51, 51],
+      [50, 51],
+      [100, 101],
+      [50, 49]
+    ]) {
+      const label = `${type}/${resource} ${before}→${after}`;
+      const { service, requests } = countedListing(type, resource, before, after);
+      const result = await run(service, { document_type: type });
+      const json = exportJson(result);
+      const [entry] = json.documentos;
+      const pages = Math.ceil(before / 50);
+      const listing = requests.filter(url => url.pathname.endsWith(`/${resource}`) && !isTermFiles(url));
+      const counts = requests.filter(url => url.pathname.endsWith(`/${resource}/quantidade`));
+      assert.deepEqual(
+        listing.map(url => url.searchParams.get('pagina')),
+        Array.from({ length: pages }, (_, i) => String(i + 1)),
+        label
+      );
+      // Uma contagem por página e a recontagem somente depois de uma última página cheia.
+      assert.equal(counts.length, pages + (before % 50 === 0 ? 1 : 0), label);
+      for (const url of counts) assert.equal(url.pathname, listing[0].pathname + '/quantidade', label);
+      const sectionErrors = entry.erros.filter(error => error.secao.split('/')[0] === resource);
+      const termChildren = requests.filter(url => /\/termos\/\d+(\/arquivos)?$/.test(url.pathname));
+      if (before === after) {
+        assert.deepEqual(sectionErrors, [], label);
+        assert.equal(entry.listagens[resource].length, before, label);
+        if (resource === 'arquivos')
+          assert.equal(entry.arquivos.filter(file => file.origem === 'arquivos').length, before, label);
+        if (resource === 'termos') assert.equal(termChildren.length, before, label);
+      } else {
+        assert.equal(Object.hasOwn(entry.listagens, resource), false, label);
+        assert.deepEqual(
+          sectionErrors.map(({ codigo, mensagem }) => [codigo, mensagem]),
+          [['SOURCE_CHANGED', 'O total da listagem mudou durante a coleta no PNCP. Repita a consulta.']],
+          label
+        );
+        if (resource === 'arquivos') assert.equal(entry.arquivos.filter(f => f.origem === 'arquivos').length, 0);
+        // A recontagem antecede a consulta dos termos, que não são coletados.
+        if (resource === 'termos') assert.deepEqual(termChildren, [], label);
+      }
+      assert.equal(json.resumo.erros, entry.erros.length, label);
+      assert.equal(result.metadata.upstream_requests, requests.length, label);
+    }
+});
+
+test('A recontagem respeita o orçamento de chamadas e o cancelamento da exportação', async () => {
+  const stable = countedListing('edital', 'arquivos', 50, 50);
+  await run(stable.service);
+  const recount = stable.requests.findLastIndex(url => url.pathname.endsWith('/arquivos/quantidade'));
+  assert(recount > 0);
+  const limited = countedListing('edital', 'arquivos', 50, 50, { PNCP_MAX_FULL_EXPORT_REQUESTS: recount });
+  await assert.rejects(run(limited.service), { code: 'FULL_EXPORT_REQUEST_LIMIT' });
+  assert.equal(limited.requests.length, recount);
+  assert.equal(limited.requests.filter(url => url.pathname.endsWith('/arquivos/quantidade')).length, 1);
+
+  const controller = new AbortController();
+  let listed = false;
+  const cancelled = countedListing('edital', 'arquivos', 50, 51, {}, url => {
+    if (url.pathname.endsWith('/arquivos')) listed = true;
+    else if (listed && url.pathname.endsWith('/arquivos/quantidade'))
+      controller.abort(new DOMException('Operação cancelada.', 'AbortError'));
+  });
+  await assert.rejects(run(cancelled.service, {}, controller.signal), error => error.name === 'AbortError');
+  assert.equal(cancelled.requests.filter(url => url.pathname.endsWith('/arquivos/quantidade')).length, 2);
+});
+
+test('Listagens com total no envelope, lista local e histórico de contratos não recebem recontagem', async () => {
+  const contract = demoService({
+    fail: url => {
+      if (url.pathname === '/api/search') return Response.json({ items: demoContracts.slice(0, 1), total: 1 });
+      const child = url.pathname.match(/\/(empenhos|instrumentocobranca)\/(\d+)$/);
+      if (child)
+        return Response.json({
+          [child[1] === 'empenhos' ? 'sequencialEmpenho' : 'sequencialInstrumentoCobranca']: Number(child[2])
+        });
+      if (url.pathname.endsWith('/historico/quantidade')) return Response.json(50);
+      const page = Number(url.searchParams.get('pagina'));
+      const full = Array.from({ length: 50 }, (_, i) => i + 1);
+      if (url.pathname.endsWith('/historico'))
+        return Response.json(page === 1 ? full.map(n => countedRecord.historico(n)) : []);
+      if (url.pathname.endsWith('/empenhos'))
+        return Response.json({ data: full.map(n => ({ sequencialEmpenho: n })), totalRegistros: 50, numeroPagina: 1 });
+      if (url.pathname.endsWith('/instrumentocobranca'))
+        return Response.json(full.map(n => ({ sequencialInstrumentoCobranca: n })));
+      return null;
+    }
+  });
+  const [entry] = exportJson(await run(contract.service, { document_type: 'contrato' })).documentos;
+  assert.deepEqual(entry.erros, []);
+  for (const resource of ['empenhos', 'instrumentocobranca', 'historico'])
+    assert.equal(entry.listagens[resource].length, 50, resource);
+  assert(!contract.requests.some(url => /\/(empenhos|instrumentocobranca)\/quantidade$/.test(url.pathname)));
+  assert.equal(contract.requests.filter(url => url.pathname.endsWith('/historico/quantidade')).length, 1);
+  assert.deepEqual(
+    contract.requests.filter(url => url.pathname.endsWith('/historico')).map(url => url.searchParams.get('pagina')),
+    ['1', '2']
+  );
+
+  const edital = demoService({
+    fail: url => {
+      if (url.pathname === '/api/search') return Response.json({ items: demoDocuments.slice(0, 1), total: 1 });
+      const ata = url.pathname.endsWith('/compras/2026/1/atas');
+      if (!ata && !url.pathname.endsWith('/contratos/contratacao/2026/1')) return null;
+      const data = Array.from({ length: 50 }, (_, i) =>
+        ata
+          ? {
+              numeroControlePNCP: `00000000000000-1-000001/2026-${String(i + 1).padStart(6, '0')}`,
+              sequencialAta: i + 1
+            }
+          : {
+              numeroControlePNCP: `00000000000000-2-${String(i + 1).padStart(6, '0')}/2026`,
+              sequencialContrato: i + 1,
+              anoContrato: 2026,
+              orgaoEntidade: { cnpj: '00000000000000' }
+            }
+      );
+      return Response.json({ data, totalRegistros: 50, numeroPagina: 1 });
+    }
+  });
+  const [purchase] = exportJson(await run(edital.service)).documentos;
+  assert.deepEqual(purchase.erros, []);
+  assert.equal(purchase.listagens.atas.length, 50);
+  assert.equal(purchase.listagens.contratos.length, 50);
+  assert(!edital.requests.some(url => /\/(atas|contratacao\/2026\/1)\/quantidade$/.test(url.pathname)));
+});
+
+test('Histórico de contrato abaixo da contagem conhecida preserva eventos e sinaliza a incerteza', async () => {
+  // [contagem informada, eventos de cada página consultada, aviso esperado]
+  for (const [declared, served, warned] of [
+    [75, [50, 0], true],
+    [75, [30, 0], true],
+    [75, [0], true],
+    [1, [0], true],
+    [75, [30, 10, 0], true],
+    [99, [2, 1, 0], true],
+    [75, [50, 25], false],
+    [50, [50, 0], false],
+    [0, [0], false],
+    [20, [30, 0], false],
+    [75, [30, 30, 20, 0], false],
+    [1, [2, 1, 0], false]
+  ]) {
+    const label = `${declared}: ${served.join(', ')}`;
+    const { service, requests } = demoService({
+      fail: url => {
+        if (url.pathname === '/api/search') return Response.json({ items: demoContracts.slice(0, 1), total: 1 });
+        if (url.pathname.endsWith('/historico/quantidade')) return Response.json(declared);
+        if (!url.pathname.endsWith('/historico')) return null;
+        const page = Number(url.searchParams.get('pagina'));
+        const start = served.slice(0, page - 1).reduce((sum, count) => sum + count, 0);
+        return Response.json(
+          Array.from({ length: served[page - 1] ?? 0 }, (_, i) => countedRecord.historico(start + i + 1))
+        );
+      }
+    });
+    const result = await run(service, { document_type: 'contrato' });
+    const json = exportJson(result);
+    const [entry] = json.documentos;
+    const collected = served.reduce((sum, count) => sum + count, 0);
+    assert.equal(entry.listagens.historico.length, collected, label);
+    if (collected) assert.equal(entry.listagens.historico.at(-1).nome, `Evento ${collected}`, label);
+    assert.deepEqual(
+      requests.filter(url => url.pathname.endsWith('/historico')).map(url => url.searchParams.get('pagina')),
+      served.map((_, i) => String(i + 1)),
+      label
+    );
+    assert(requests.filter(url => url.pathname.endsWith('/historico/quantidade')).length <= 2, label);
+    assert.deepEqual(
+      entry.erros,
+      warned
+        ? [
+            {
+              secao: 'historico',
+              codigo: 'HISTORY_COUNT_MISMATCH',
+              mensagem: `A consulta retornou ${collected} de ${declared} ${declared === 1 ? 'evento informado' : 'eventos informados'} pelo PNCP. Não foi possível confirmar se o histórico está completo.`,
+              total_informado: declared,
+              registros_coletados: collected
+            }
+          ]
+        : [],
+      label
+    );
+    assert.equal(json.resumo.erros, warned ? 1 : 0, label);
+    assert.equal(result.metadata.errors, warned ? 1 : 0, label);
+  }
+});
+
+test('O histórico informa a contagem descartada apenas na página em que houve divergência', async () => {
+  const contract = { type: 'contrato', cnpj: '00000000000000', ano: '2026', sequencial: '1' };
+  const { service } = demoService({
+    fail: url => {
+      if (url.pathname.endsWith('/historico/quantidade')) return Response.json(75);
+      if (url.pathname.endsWith('/historico')) return Response.json([countedRecord.historico(1)]);
+      return null;
+    }
+  });
+  const first = await service.documentRelated(contract, 'historico', 1, 10);
+  assert.equal(first.total, null);
+  assert.equal(first.declared_total, 75);
+  assert.equal(first.pagination_mode, 'until_empty');
+  const next = await service.documentRelated(contract, 'historico', 2, 10, undefined, undefined, 'until_empty');
+  assert.equal(Object.hasOwn(next, 'declared_total'), false);
+  const coherent = demoService({
+    fail: url =>
+      url.pathname.endsWith('/historico/quantidade')
+        ? Response.json(1)
+        : url.pathname.endsWith('/historico')
+          ? Response.json([countedRecord.historico(1)])
+          : null
+  });
+  const known = await coherent.service.documentRelated(contract, 'historico', 1, 10);
+  assert.equal(Object.hasOwn(known, 'declared_total'), false);
+});
+
+test('A recontagem ignora recursos sem contagem confiável e rejeita os incompatíveis com o documento', async () => {
+  const { service, requests } = demoService();
+  const contract = { type: 'contrato', cnpj: '00000000000000', ano: '2026', sequencial: '1' };
+  const ata = { type: 'ata', cnpj: '00000000000000', ano: '2026', sequencial: '1', sequencial_compra: '1' };
+  const edital = { type: 'edital', cnpj: '00000000000000', ano: '2026', sequencial: '1' };
+  for (const [document, resource] of [
+    [contract, 'historico'],
+    [contract, 'empenhos'],
+    [contract, 'instrumentocobranca'],
+    [ata, 'partesenvolvidas'],
+    [ata, 'contratos'],
+    [edital, 'atas'],
+    [edital, 'contratos']
+  ])
+    assert.equal(await service.documentRelatedQuantity(document, resource), null, `${document.type}/${resource}`);
+  await assert.rejects(service.documentRelatedQuantity(edital, 'termos'), { code: 'NOT_FOUND' });
+  assert.deepEqual(requests, []);
 });

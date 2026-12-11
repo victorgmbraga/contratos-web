@@ -196,16 +196,25 @@ const previouslyEnabled = [
   ...documentaryEnabled,
   ...itemEnabled
 ];
-export function filterCapabilities(config) {
-  const additional = config.PNCP_VALIDATED_FILTERS.split(',')
+// A configuração pública e o esquema devem rejeitar os mesmos nomes antes da publicação.
+export function validatedFilterNames(value) {
+  const names = value
+    .split(',')
     .map(s => s.trim())
     .filter(Boolean);
-  for (const name of additional)
+  for (const name of names)
     assert(
       argumentsList.some(a => a.name === name) && !reserved.includes(name),
       'INVALID_CONFIG',
       `Filtro validado desconhecido ou reservado: ${name}.`
     );
+  return names;
+}
+export function filterCapabilities(config) {
+  validatedFilterNames(config.PNCP_VALIDATED_FILTERS);
+  return buildFilterCapabilities();
+}
+function buildFilterCapabilities() {
   return argumentsList.map(a => {
     const isReserved = reserved.includes(a.name);
     const type = ['tipos_item', 'tipos_margens_preferencia'].includes(a.name)
@@ -256,8 +265,8 @@ export function filterCapabilities(config) {
   });
 }
 export function capabilities(config) {
-  const additional = config.PNCP_VALIDATED_FILTERS.split(',').map(name => name.trim());
-  return filterCapabilities(config).map(capability => {
+  const additional = validatedFilterNames(config.PNCP_VALIDATED_FILTERS);
+  return buildFilterCapabilities().map(capability => {
     const name = capability.name;
     return {
       ...capability,

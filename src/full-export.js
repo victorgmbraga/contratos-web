@@ -173,11 +173,32 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
       recordSectionError(entry, section, error);
     }
   }
+  function checkListingTotal(previous, current) {
+    assert(
+      previous === undefined || current === previous,
+      'SOURCE_CHANGED',
+      'O total da listagem mudou durante a coleta no PNCP. Repita a consulta.',
+      409,
+      {},
+      true
+    );
+  }
+  function historyShortfall(entry, declared, collected) {
+    const events = declared === 1 ? 'evento informado' : 'eventos informados';
+    entry.erros.push({
+      secao: 'historico',
+      codigo: 'HISTORY_COUNT_MISMATCH',
+      mensagem: `A consulta retornou ${collected} de ${declared} ${events} pelo PNCP. Não foi possível confirmar se o histórico está completo.`,
+      total_informado: declared,
+      registros_coletados: collected
+    });
+  }
   async function pages(entry, identity, resource) {
     const probeHistory = identity.type === 'contrato' && resource === 'historico';
     const records = [],
       unpagedCache = new Map();
-    let mode, total;
+    // Uma contagem descartada por divergir da página serve para avisar sobre o histórico, sem limitar a coleta.
+    let mode, total, declared;
     for (let page = 1; page <= MAX_PAGES; page++) {
       let result;
       try {
@@ -204,16 +225,10 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
         return records;
       }
       if (result.total !== null) {
-        assert(
-          total === undefined || result.total === total,
-          'SOURCE_CHANGED',
-          'O total da listagem mudou durante a coleta no PNCP. Repita a consulta.',
-          409,
-          {},
-          true
-        );
+        checkListingTotal(total, result.total);
         total = result.total;
       }
+      if (probeHistory) declared = result.total ?? result.declared_total ?? declared;
       records.push(...result.data);
       assert(
         Math.max(records.length, total ?? 0) <= config.PNCP_MAX_DETAIL_ITEMS,
@@ -221,7 +236,16 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
         'Limite de registros da listagem excedido.',
         422
       );
-      if (!result.has_more) return records;
+      if (!result.has_more) {
+        if (probeHistory) {
+          if (declared !== undefined && records.length < declared) historyShortfall(entry, declared, records.length);
+        } else if (result.data.length === RELATED_PAGE_SIZE) {
+          // Uma página cheia pode ocultar registros acrescentados após a contagem.
+          const current = await service.documentRelatedQuantity(identity, resource, signal, nextId(), budget);
+          if (current !== null) checkListingTotal(total, current);
+        }
+        return records;
+      }
       if (probeHistory && (result.pagination_mode === 'until_empty' || page === result.total_pages))
         mode = 'until_empty';
     }

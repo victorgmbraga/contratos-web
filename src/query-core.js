@@ -588,6 +588,16 @@ export class QueryService {
       op.finish();
     }
   }
+  // Contagem confiável atual da listagem, ou null quando ela não tem contagem separada.
+  async documentRelatedQuantity(document, resource, signal, requestId, budget = undefined) {
+    validateDocument(document);
+    const op = operation(this.config, signal, requestId, 'foreground', budget);
+    try {
+      return await this.client.relatedQuantity(document, resource, op);
+    } finally {
+      op.finish();
+    }
+  }
   async contractChild(document, resource, sequence, signal, requestId, budget = undefined) {
     validateDocument(document);
     const op = operation(this.config, signal, requestId, 'foreground', budget);

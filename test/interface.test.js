@@ -1294,13 +1294,32 @@ test('FULL-UI-01: exportação completa baixa o JSON dos últimos critérios con
   assert.equal(ui.downloads[0].filename, 'contratos-web-completa.json');
   assert.match(
     ui.nodes.get('notice-message').textContent,
-    /\d+ documentos exportados\. \d+ links disponíveis de \d+ arquivos listados\./
+    /\d+ documentos exportados\. \d+ links disponíveis de \d+ arquivos listados\.$/
   );
   assert.equal(ui.nodes.get('export-full-button').disabled, false);
   assert.equal(ui.nodes.get('cancel-export-button').hidden, true);
   await ui.nodes.get('mobile-export-full-button').fire('click');
   assert.equal(ui.fullExportRequests.length, 2);
   assert.equal(ui.downloads.length, 2);
+});
+
+test('Exportação com indicador de resultado inválido orienta a conferir os erros do JSON', async () => {
+  const ui = await interfaceFixture({
+    itemFetcher: url => {
+      const path = new URL(url).pathname;
+      if (path === '/api/search') return { items: [demoDocuments[0]], total: 1 };
+      if (path.endsWith('/itens/quantidade')) return 1;
+      if (path.endsWith('/itens')) return [{ numeroItem: 1, temResultado: 'true' }];
+      return demoFetch(url);
+    }
+  });
+  await ui.nodes.get('export-full-button').fire('click');
+  assert.equal(ui.downloads.length, 1);
+  assert.match(ui.nodes.get('notice').className, /warning/);
+  const message = ui.nodes.get('notice-message').textContent;
+  assert.match(message, /1 documento exportado\./);
+  assert.match(message, /1 aviso no campo “erros” do JSON/);
+  assert.equal(ui.nodes.get('notice-live').textContent, message);
 });
 
 test('FULL-UI-02: exportação completa exige de 1 a 100 documentos e mostra progresso e cancelamento', async () => {

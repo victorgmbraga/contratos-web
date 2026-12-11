@@ -133,6 +133,62 @@ try {
         assert.equal(await itemsTitle.evaluate(node => node === document.activeElement), true);
         console.log('PASS Repetir consulta de itens pelo teclado mantém o foco na seção durante e após a consulta');
 
+        // Detalhes e Arquivos também ocultam o botão de nova tentativa; o foco não pode cair no body.
+        const purchase = 'https://pncp.gov.br/api/consulta/v1/orgaos/00000000000000/compras/2026/1',
+          fileCount = 'https://pncp.gov.br/api/pncp/v1/orgaos/00000000000000/compras/2026/1/arquivos/quantidade',
+          fail = route => route.fulfill({ status: 500, headers: { 'Access-Control-Allow-Origin': '*' } }),
+          release = Promise.withResolvers();
+        // A rota registrada depois tem prioridade: a primeira consulta falha e a seguinte aguarda o teste.
+        await context.route(
+          fileCount,
+          async route => {
+            await release.promise;
+            await route.fallback();
+          },
+          { times: 1 }
+        );
+        await context.route(fileCount, fail, { times: 1 });
+        await context.route(purchase, fail, { times: 1 });
+        await page.goto(
+          `http://127.0.0.1:${app.server.address().port}/?detalhe=edital/00000000000000/2026/1&aba=detalhes`
+        );
+        const dialog = page.locator('#details-dialog'),
+          focusInDialog = () => dialog.evaluate(node => node.open && node.contains(document.activeElement)),
+          detailsPanel = page.locator('#detail-panel-detalhes'),
+          retryDetails = detailsPanel.getByRole('button', { name: 'Tentar novamente' });
+        await retryDetails.waitFor();
+        await retryDetails.press('Enter');
+        assert.equal(await detailsPanel.evaluate(node => node === document.activeElement), true);
+        await page.locator('#detail-tab-detalhes[data-state="loaded"]').waitFor();
+        await page.locator('#detail-panel-detalhes[aria-busy="false"]').waitFor();
+        assert.equal(await retryDetails.isHidden(), true);
+        assert.equal(await detailsPanel.evaluate(node => node === document.activeElement), true);
+        assert.equal(await focusInDialog(), true);
+
+        await page.locator('#detail-tab-arquivos').click();
+        const filesPanel = page.locator('#detail-panel-arquivos'),
+          retryFiles = filesPanel.getByRole('button', { name: 'Consultar Arquivos novamente' }),
+          filesTitle = filesPanel.getByRole('heading', { name: 'Arquivos' });
+        await retryFiles.waitFor();
+        try {
+          await retryFiles.press('Enter');
+          await page.locator('#detail-panel-arquivos[aria-busy="true"]').waitFor();
+          assert.equal(await filesTitle.evaluate(node => node === document.activeElement), true);
+          assert.equal(await focusInDialog(), true);
+          // A chegada dos arquivos deve respeitar a escolha de outra aba.
+          await page.locator('#detail-tab-detalhes').click();
+        } finally {
+          release.resolve();
+        }
+        await page.locator('#detail-tab-arquivos[data-state="loaded"]').waitFor();
+        await filesPanel.locator('.related-card').first().waitFor({ state: 'attached' });
+        assert.equal(await retryFiles.isHidden(), true);
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'detail-tab-detalhes');
+        assert.equal(await focusInDialog(), true);
+        console.log(
+          'PASS Repetir Detalhes e Arquivos pelo teclado mantém o foco na aba sem retomá-lo após o usuário mudar de aba'
+        );
+
         const total = demoDocuments.filter(doc => doc.description.toLowerCase().includes('firewall')).length;
         await page.goto(`http://127.0.0.1:${app.server.address().port}/?q=firewall`);
         await page.waitForFunction(

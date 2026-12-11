@@ -22,6 +22,16 @@ const childSequenceFields = {
   empenhos: 'sequencialEmpenho',
   instrumentocobranca: 'sequencialInstrumentoCobranca'
 };
+const countedResources = ['arquivos', 'historico', 'termos'];
+const isContractHistory = (document, resource) => document.type === 'contrato' && resource === 'historico';
+function checkResource(document, resource) {
+  assert(
+    documentResources[document.type]?.includes(resource),
+    'NOT_FOUND',
+    'Listagem não disponível para este documento.',
+    404
+  );
+}
 function checkSequence(record, field, expected) {
   assert(
     record == null || !Object.hasOwn(record, field) || itemNumberKey(record[field]) === expected,
@@ -524,6 +534,14 @@ export class PncpClient {
         'Catálogo do item com tipo incompatível no PNCP.',
         502
       );
+      // A interface e a exportação só consultam resultados quando o indicador é o booleano true.
+      assert(
+        item.temResultado == null || typeof item.temResultado === 'boolean',
+        'INVALID_UPSTREAM',
+        'Campo temResultado com tipo incompatível no PNCP.',
+        502,
+        { field: 'temResultado' }
+      );
     }
     return items;
   }
@@ -566,7 +584,7 @@ export class PncpClient {
       resource === 'contratos'
         ? `${base}/contratos/contratacao/${purchase.ano}/${purchase.sequencial}`
         : `${base}/compras/${purchase.ano}/${purchase.sequencial}/${resource}`;
-    const counted = ['arquivos', 'historico'].includes(resource);
+    const counted = countedResources.includes(resource);
     let total = counted ? integer(await this.get(`${path}/quantidade`, op), 'Quantidade de registros') : null;
     if (counted)
       assert(page <= Math.max(1, Math.ceil(total / size)), 'PAGE_OUT_OF_RANGE', 'Página além da listagem atual.', 422, {
@@ -625,6 +643,13 @@ export class PncpClient {
       pagination_source: 'pncp'
     };
   }
+  // O histórico de contratos usa uma sondagem própria porque sua contagem pode ser imprecisa.
+  async relatedQuantity(document, resource, op) {
+    checkResource(document, resource);
+    if (!countedResources.includes(resource) || isContractHistory(document, resource)) return null;
+    const path = `${nativeDocumentPath(document, this.config.PNCP_DETAIL_BASE_URL)}/${resource}/quantidade`;
+    return integer(await this.get(path, op), 'Quantidade de registros');
+  }
   async document(document, op) {
     assert(['edital', 'ata', 'contrato'].includes(document.type), 'NOT_FOUND', 'Tipo de detalhe não disponível.', 404);
     const base = document.type === 'edital' ? this.config.PNCP_CONSULTATION_BASE_URL : this.config.PNCP_DETAIL_BASE_URL;
@@ -646,17 +671,12 @@ export class PncpClient {
     return projectDocument(document.type, record);
   }
   async documentRelatedPage(document, resource, page, size, op, paginationMode, unpagedCache = undefined) {
-    assert(
-      documentResources[document.type]?.includes(resource),
-      'NOT_FOUND',
-      'Listagem não disponível para este documento.',
-      404
-    );
+    checkResource(document, resource);
     if (document.type === 'edital') return this.relatedPage(document, resource, page, size, op);
     const path = `${nativeDocumentPath(document, this.config.PNCP_DETAIL_BASE_URL)}/${resource}`;
-    const counted = ['arquivos', 'historico', 'termos'].includes(resource),
+    const counted = countedResources.includes(resource),
       unpaged = resource === 'instrumentocobranca',
-      contractHistory = document.type === 'contrato' && resource === 'historico';
+      contractHistory = isContractHistory(document, resource);
     let total =
       counted && paginationMode !== 'until_empty'
         ? integer(await this.get(`${path}/quantidade`, op), 'Quantidade de registros')
@@ -778,7 +798,13 @@ export class PncpClient {
       total_pages: unknownTotal ? null : pages,
       pagination_source: unpaged ? 'local_slice' : 'pncp',
       ...(unknownTotal
-        ? { pagination_mode: 'until_empty', has_more: data.length > 0, complete: data.length === 0 }
+        ? {
+            pagination_mode: 'until_empty',
+            has_more: data.length > 0,
+            complete: data.length === 0,
+            // Contagem lida nesta consulta e descartada por divergir da página.
+            ...(total !== null ? { declared_total: total } : {})
+          }
         : {})
     };
   }

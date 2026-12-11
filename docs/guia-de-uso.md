@@ -69,7 +69,7 @@ O ícone de funil no cabeçalho de uma coluna abre diretamente o filtro correspo
 
 Em atas, **Ata cancelada** pode ser combinado com **Status temporal**. As colunas **Fim da vigência** e **Cancelada** abrem os filtros correspondentes. Para filtrar por **Partes envolvidas**, digite parte do nome e escolha uma sugestão do PNCP.
 
-Se um campo estiver inválido ao aplicar os filtros, o modal mantém o rascunho e leva você até o campo. Valores negativos são recusados. Em listas extensas, digite parte do nome ou o ID para encontrar opções além das primeiras 50.
+Se um campo estiver inválido ao aplicar os filtros, o modal mantém o rascunho e leva você até o campo. Se você começou a digitar uma data, complete o dia, o mês e o ano ou limpe o campo antes de pesquisar. Valores negativos são recusados. Em listas extensas, digite parte do nome ou o ID para encontrar opções além das primeiras 50.
 
 ## Ler os resultados
 
@@ -86,6 +86,8 @@ O PNCP permite navegar somente pelos primeiros 10.000 resultados de uma pesquisa
 Clique em uma linha ou cartão para abrir o painel de detalhes. Na aba **Detalhes**, a identificação (Controle PNCP, documentos de origem, fonte e processo eletrônico) e os campos principais (como órgão, situação, valor e datas) aparecem primeiro, com peso de fonte normal; o link de **Controle PNCP** abre a página oficial do documento. As abas mostram todos os campos, itens, arquivos, documentos vinculados e o histórico. Abas de listas carregam em segundo plano; com economia de dados ativada, elas só carregam quando selecionadas.
 
 Em editais, a aba **Itens** mostra, para cada item já homologado, o **resultado homologado** separado dos valores estimados: fornecedor, quantidade, valor unitário e total homologados, data do resultado e quanto o valor unitário homologado ficou abaixo ou acima do estimado. Em registro de preços, aparece um resultado por fornecedor classificado. O CPF de fornecedores pessoa física não é exibido. Os resultados são consultados no PNCP quando a aba Itens é aberta.
+
+Se a consulta de uma aba falhar, use **Tentar novamente**. Ao acionar o botão pelo teclado, o foco permanece no painel da aba.
 
 ## Compartilhar
 
@@ -108,7 +110,9 @@ A exportação completa consulta, para cada documento da última pesquisa conclu
 
 O arquivo `contratos-web-completa-<data>.json` traz os critérios da consulta e a lista `documentos`, uma entrada por documento com os dados da busca, os detalhes, os itens, as listagens, eventuais `erros` de consultas que falharam e a lista `arquivos`, com título, tipo, data de publicação e o link para baixar cada arquivo no PNCP. Os arquivos não são baixados junto, porque o PNCP hoje impede que o navegador leia esses downloads; abra os links para baixá-los.
 
-O resumo distingue arquivos listados de links disponíveis. Se a exportação atingir o limite de tempo, chamadas ou volume de dados, refine a pesquisa por texto, período, UF ou órgão e tente novamente.
+O resumo distingue arquivos listados de links disponíveis. Se houver avisos, confira o campo `erros` de cada documento. Quando a quantidade de anexos muda durante a coleta, a exportação omite a listagem afetada. Se o histórico de um contrato terminar com menos eventos do que o PNCP informou, o JSON mantém os eventos recebidos e avisa que o histórico pode estar incompleto. Repita a exportação para conferir se a divergência persiste.
+
+Se a exportação atingir o limite de tempo, chamadas ou volume de dados, refine a pesquisa por texto, período, UF ou órgão e tente novamente.
 
 ## Quando algo dá errado
 

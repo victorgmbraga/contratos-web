@@ -370,6 +370,8 @@ export function createDetailsPanel({
       const request = ++seq;
       const current = () => session.current('detail', token) && request === seq && !signal.aborted,
         pageChanged = loaded && target !== page;
+      // Ocultar o botão focado deixaria o teclado no body; o título da própria aba recebe o foco.
+      if (document.activeElement === retry) heading.focus({ preventScroll: true });
       retry.hidden = true;
       pagination.setBusy(true);
       section.setAttribute('aria-busy', 'true');
@@ -815,6 +817,7 @@ export function createDetailsPanel({
       detailStatus.setAttribute('role', 'status');
       detailPanel.append(detailStatus, retryDetails);
       async function loadDetails() {
+        if (document.activeElement === retryDetails) detailPanel.focus({ preventScroll: true });
         retryDetails.hidden = true;
         detailStatus.hidden = false;
         detailPanel.setAttribute('aria-busy', 'true');

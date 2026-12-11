@@ -853,10 +853,19 @@ export function createApplicationUI(
       if (!session.current('export', seq) || controller.signal.aborted) return;
       saveDownload(result);
       const { exported_rows: rows, files_total: files, files_with_url: links, errors } = result.metadata;
-      notice(
-        `${fmtInt(rows)} documentos exportados. ${fmtInt(links)} links disponíveis de ${fmtInt(files)} arquivos listados.${errors ? ` ${fmtInt(errors)} consultas falharam e estão listadas no JSON.` : ''}`,
-        errors ? 'warning' : undefined
-      );
+      const count = (n, singular, plural) => `${fmtInt(n)} ${n === 1 ? singular : plural}`;
+      const summary = [
+        count(rows, 'documento exportado', 'documentos exportados') + '.',
+        count(links, 'link disponível', 'links disponíveis') +
+          ' de ' +
+          count(files, 'arquivo listado', 'arquivos listados') +
+          '.'
+      ];
+      if (errors)
+        summary.push(
+          `Alguns dados podem estar incompletos. Confira ${count(errors, 'aviso', 'avisos')} no campo “erros” do JSON.`
+        );
+      notice(summary.join(' '), errors ? 'warning' : undefined);
     } catch (error) {
       if (session.current('export', seq) && error.name !== 'AbortError') {
         $('notice').dataset.code = error.code || '';

@@ -176,6 +176,8 @@ export function createFiltersPanel({
       updateFilterChoices(editor);
     } else if (!preserveInput) {
       editor.input.value = editor.decimalKind ? formatDecimalInput(editor.decimalKind, value) : String(value ?? '');
+      // O WebKit pode manter os segmentos incompletos da data mesmo após receber o valor vazio.
+      if (editor.cap.type === 'date' && !value && editor.input.validity?.badInput) editor.input.valueAsDate = null;
       if (editor.invalid) setInputError(editor, null);
     }
     if (editor.cap.type === 'date') {
@@ -414,6 +416,7 @@ export function createFiltersPanel({
       help,
       error,
       clear,
+      invalid: false,
       draft: state.draft,
       seq: session.last('domains'),
       loadSeq: 0,
@@ -523,8 +526,12 @@ export function createFiltersPanel({
         editor,
         invalidInteger
           ? `Informe um número inteiro de 0 a ${Number.MAX_SAFE_INTEGER}, usando apenas dígitos.`
-          : input.validationMessage
+          : cap.type === 'date'
+            ? 'Data incompleta ou inválida. Informe dia, mês e ano ou limpe o campo.'
+            : input.validationMessage
       );
+      // O texto de exemplo do campo vazio (telas estreitas) não deve encobrir a data parcial.
+      delete input.dataset.empty;
       editor.clear.hidden = false;
       updateDraftActions();
       return;
@@ -535,6 +542,12 @@ export function createFiltersPanel({
     else if (integer) value = Number(value);
     if (integer && editor.invalid) setInputError(editor, null);
     await setDraftFilter(cap.name, value, { preserveInput: integer });
+  }
+  // Uma data parcial pode ficar com badInput e valor vazio sem emitir input, mesmo ao ser apagada.
+  // Mostrar o erro no blur deslocaria o botão entre o início e o fim do clique em Aplicar.
+  function checkDateInput(editor) {
+    if (editor.cap.type !== 'date' || editor.input.disabled || !currentEditor(editor)) return;
+    if (!!editor.input.validity?.badInput !== editor.invalid) void editFilter(editor);
   }
   function populateFilterOptions(editor, domains) {
     const { cap, input } = editor;
@@ -1034,6 +1047,7 @@ export function createFiltersPanel({
   }
   function apply() {
     if (state.legalPending || state.legalError) return null;
+    for (const editor of filterFields.values()) checkDateInput(editor);
     const invalid = [...filterFields.values()].find(editor => editor.invalid);
     if (invalid) {
       revealFilter(invalid);

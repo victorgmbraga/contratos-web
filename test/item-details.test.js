@@ -173,3 +173,20 @@ test('Itens com orçamento sigiloso não exibem o zero do PNCP como valor estima
   assert.equal(scientific.valorUnitarioEstimado, null);
   assert.equal(scientific.valorTotal, null);
 });
+
+test('DETAILS-RESULT-FLAG-01: temResultado aceita booleano, nulo ou ausência e rejeita outros tipos', async () => {
+  const page = flag => {
+    const item = { numeroItem: 1, descricao: 'Item 1' };
+    if (flag !== undefined) item.temResultado = flag;
+    return service([], { itemQuantity: 1, items: () => [item] });
+  };
+  for (const flag of [true, false, null, undefined]) {
+    const [item] = (await page(flag).service.details(purchase, 1, 10)).data;
+    assert.equal(item.temResultado, flag);
+  }
+  for (const flag of ['true', 'false', 1, 0, {}, []])
+    await assert.rejects(
+      page(flag).service.details(purchase, 1, 10),
+      error => error.code === 'INVALID_UPSTREAM' && error.details.field === 'temResultado'
+    );
+});

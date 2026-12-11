@@ -242,6 +242,87 @@ try {
   assert.equal(await page.locator('.selected-option').count(), 0);
   await page.locator('#filters-dialog .close-dialog[aria-label="Fechar"]').click();
   check('Sugestões simultâneas de órgão e unidade são independentes; cancelar descarta seleções sem alterar a URL');
+  {
+    // Uma data parcial deixa o campo nativo com badInput e valor vazio, em geral sem emitir input.
+    const executed = [],
+      observeExecute = message => {
+        if (message.method === 'execute') executed.push(message.payload.query);
+      };
+    page.on('service', observeExecute);
+    try {
+      const beforeDates = page.url(),
+        title = await page.locator('#result-title').textContent(),
+        start = filter('data_publicacao_inicio'),
+        end = filter('data_publicacao_fim'),
+        clearField = name => page.locator(`#filter-field-${name} .filter-reset`);
+      const typePartial = async field => {
+        await field.focus();
+        await page.keyboard.type('12');
+        assert.deepEqual(
+          await field.evaluate(input => [input.value, input.validity.badInput]),
+          ['', true],
+          'Data parcial com badInput e valor vazio'
+        );
+      };
+      const assertBlocked = async (field, name) => {
+        await page.locator('#apply-filters').click();
+        assert.equal(await page.locator('#filters-dialog').isVisible(), true);
+        assert.equal(page.url(), beforeDates);
+        assert.equal(await page.locator('#result-title').textContent(), title);
+        assert.deepEqual(executed, [], 'Data parcial não dispara nova busca');
+        assert.equal(await field.getAttribute('aria-invalid'), 'true');
+        const error = page.locator(`#filter-error-${name}`);
+        assert.equal(await error.isVisible(), true);
+        assert.match(await error.textContent(), /Data incompleta ou inválida/);
+        assert.match(await field.getAttribute('aria-describedby'), new RegExp(`filter-error-${name}`));
+        assert.equal(await field.evaluate(input => input === document.activeElement), true);
+        assert.equal(await page.locator('#clear-draft-filters').isDisabled(), false);
+        assert.equal(await clearField(name).isVisible(), true);
+      };
+      const assertValid = async (field, name, value) => {
+        assert.equal(await field.getAttribute('aria-invalid'), null);
+        assert.equal(await page.locator(`#filter-error-${name}`).isVisible(), false);
+        assert.deepEqual(await field.evaluate(input => [input.value, input.validity.badInput]), [value, false]);
+      };
+      await openAllFilters(page);
+      await typePartial(start);
+      await assertBlocked(start, 'data_publicacao_inicio');
+      await start.fill('2026-01-10');
+      await assertValid(start, 'data_publicacao_inicio', '2026-01-10');
+      await typePartial(end);
+      await assertBlocked(end, 'data_publicacao_fim');
+      await clearField('data_publicacao_fim').click();
+      await assertValid(end, 'data_publicacao_fim', '');
+      assert.equal(await end.evaluate(input => input === document.activeElement), true);
+      // Uma data antes válida também bloqueia ao ficar incompleta e pode ser limpa.
+      await start.focus();
+      await page.keyboard.press('Backspace');
+      assert.equal(await start.evaluate(input => input.validity.badInput), true);
+      await assertBlocked(start, 'data_publicacao_inicio');
+      await clearField('data_publicacao_inicio').click();
+      await assertValid(start, 'data_publicacao_inicio', '');
+      // Limpar filtros também descarta uma data parcial.
+      await typePartial(end);
+      await assertBlocked(end, 'data_publicacao_fim');
+      await page.locator('#clear-draft-filters').click();
+      await assertValid(end, 'data_publicacao_fim', '');
+      await end.fill('2026-12-31');
+      const applied = waitQuery(
+        query =>
+          query.pncp_filters.data_publicacao_fim === '2026-12-31' && !('data_publicacao_inicio' in query.pncp_filters)
+      );
+      await page.locator('#apply-filters').click();
+      await applied;
+      await page.locator('#filters-dialog').waitFor({ state: 'hidden' });
+      assert.equal(new URL(page.url()).searchParams.get('data_publicacao_fim'), '2026-12-31');
+      assert.equal(executed.length, 1);
+    } finally {
+      page.off('service', observeExecute);
+    }
+    await page.locator('#clear-button').click();
+    await page.waitForFunction(() => document.querySelector('#result-title').textContent === '64 editais');
+  }
+  check('Data parcial bloqueia Aplicar com erro e foco no campo; correção e limpeza liberam a pesquisa');
   const cachedPage = await page.context().newPage(),
     cachedDomains = [];
   try {
