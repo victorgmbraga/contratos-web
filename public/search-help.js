@@ -4,8 +4,16 @@ export function initializeSearchHelp(document, window) {
   const panel = document.getElementById('search-help'),
     trigger = document.getElementById('search-help-button'),
     field = trigger?.closest('.search-field'),
-    input = document.getElementById('search');
+    input = document.getElementById('search'),
+    docType = document.getElementById('document-type');
   if (!panel || !trigger || !field || !input || typeof panel.showPopover !== 'function') return;
+  const fieldLists = [...panel.querySelectorAll('[data-search-fields]')];
+  function syncFields() {
+    const active = docType?.value || 'edital';
+    for (const block of fieldLists) block.hidden = block.dataset.searchFields !== active;
+  }
+  syncFields();
+  docType?.addEventListener('change', syncFields);
   function position() {
     const anchor = field.getBoundingClientRect(),
       viewport = window.visualViewport?.width || window.innerWidth,
@@ -17,7 +25,10 @@ export function initializeSearchHelp(document, window) {
   }
   let lastWidth = window.innerWidth;
   panel.addEventListener('beforetoggle', event => {
-    if (event.newState === 'open') position();
+    if (event.newState === 'open') {
+      syncFields();
+      position();
+    }
   });
   panel.addEventListener('toggle', () => {
     const open = panel.matches(':popover-open');

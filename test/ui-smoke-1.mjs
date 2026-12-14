@@ -511,7 +511,7 @@ try {
   try {
     const expectedOrders = {
       edital: ['-data', 'data', 'relevancia', 'numero_controle_pncp', '-valor_total_estimado'],
-      ata: ['-data', 'data', 'relevancia', 'valor', '-valor'],
+      ata: ['-data', 'data', 'relevancia'],
       contrato: [
         '-data',
         'data',
@@ -553,7 +553,7 @@ try {
         orders
       );
       assert.equal(await orderedPage.locator('#order').inputValue(), '-data');
-      for (const order of ['relevancia', orders.at(-1)]) {
+      for (const order of type === 'ata' ? ['relevancia', 'data'] : ['relevancia', orders.at(-1)]) {
         await orderedPage.locator('#order').selectOption(order);
         await waitOrdered(type, order);
         assert.equal(new URL(orderedPage.url()).searchParams.get('ordenacao'), order);
@@ -566,7 +566,7 @@ try {
       }
     }
     check('Relevância sem texto e uma ordenação específica por tipo chegam ao Worker e persistem na URL');
-    await orderedPage.goto(orderedBase + '?tipos_documento=ata&ordenacao=valor_global');
+    await orderedPage.goto(orderedBase + '?tipos_documento=ata&ordenacao=valor');
     await orderedPage.waitForFunction(() =>
       document.querySelector('#notice').textContent.includes('Ordenação não disponível')
     );

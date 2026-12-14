@@ -81,8 +81,7 @@ for (const type of ['edital', 'ata', 'contrato']) {
   });
 }
 
-for (const type of ['edital', 'ata'])
-  check(`Ordenação decrescente por valor em ${type}`, () => checkDescendingValue(call, type));
+check('Ordenação decrescente por valor em edital', () => checkDescendingValue(call, 'edital'));
 
 // Um filtro de cada tipo deve restringir o resultado sem zerá-lo: se o PNCP ignorar o parâmetro
 // (nome trocado), o total volta a ser o da consulta sem filtro.

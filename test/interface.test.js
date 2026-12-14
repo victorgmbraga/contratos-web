@@ -1171,7 +1171,7 @@ test('ORDER-UI-01: seletor acompanha o tipo, preserva a ordenação do link e re
   assert.equal(new URL(ui.browser.href()).searchParams.get('ordenacao'), 'valor_global');
   ui.nodes.get('document-type').value = 'ata';
   await ui.nodes.get('document-type').fire('change');
-  assert.deepEqual(options(), ['-data', 'data', 'relevancia', 'valor', '-valor']);
+  assert.deepEqual(options(), ['-data', 'data', 'relevancia']);
   assert.equal(ui.state().order, '-data');
   await ui.browser.back();
   assert.equal(ui.nodes.get('document-type').value, 'contrato');
@@ -2422,7 +2422,7 @@ test('FILTERS-UI-04: mostra todos os filtros compatíveis, agrupados, sem seleto
     groups.flatMap(g => g.children.at(-1).children.map(f => f.id.slice('filter-field-'.length)))
   );
   assert.deepEqual([...ui.fieldNames()].sort(), caps.map(c => c.name).sort());
-  assert.equal(ui.fieldNames().length, 73);
+  assert.equal(ui.fieldNames().length, 72);
   assert.equal(ui.field('tipos_contrato'), undefined);
   assert.equal(ui.nodes.has('add-native'), false);
   assert.equal(ui.nodes.has('native-field'), false);
@@ -2927,11 +2927,10 @@ test('FILTERS-UI-14: Não é preservado ao editar condições de itens e emenda'
   for (const name of names) assert.equal(ui.field(name).value, 'false');
 });
 
-test('FILTERS-UI-15: Não é preservado nos cinco booleanos restantes', async () => {
+test('FILTERS-UI-15: Não é preservado nos booleanos de resultado e em permite_adesao nas atas', async () => {
   const ui = await interfaceFixture();
   await ui.nodes.get('filters-button').fire('click');
   const names = [
-    'permite_adesao',
     'indicador_subcontratacao',
     'indicador_aplicacao_margem_preferencia',
     'indicador_aplicacao_beneficio_me_epp',
@@ -2943,6 +2942,16 @@ test('FILTERS-UI-15: Não é preservado nos cinco booleanos restantes', async ()
   assert.equal(ui.nodes.get('result-title').textContent, '16 editais');
   await ui.nodes.get('filters-button').fire('click');
   for (const name of names) assert.equal(ui.field(name).value, 'false');
+  ui.nodes.get('filters-dialog').close();
+  ui.nodes.get('document-type').value = 'ata';
+  await ui.nodes.get('document-type').fire('change');
+  await ui.nodes.get('filters-button').fire('click');
+  await ui.editFilter('permite_adesao', false);
+  await ui.nodes.get('apply-filters').fire('click');
+  assert.equal(ui.requests.at(-1).pncp_filters.permite_adesao, false);
+  assert.equal(ui.nodes.get('result-title').textContent, '6 atas');
+  await ui.nodes.get('filters-button').fire('click');
+  assert.equal(ui.field('permite_adesao').value, 'false');
 });
 
 test('FILTERS-UI-25: valores, percentuais e quantidades usam vírgula decimal e enviam o decimal com ponto à API', async () => {

@@ -150,7 +150,7 @@ test('ITEM-FILTER-06: entradas inválidas e contexto de contratos são rejeitado
     for (const value of ['1', [1], ['nome'], ['1|2'], []])
       await assert.rejects(s.service.execute(query({ pncp_filters: { [name]: value } })));
   for (const pncp_filters of [
-    { permite_adesao: 'true' },
+    { indicador_subcontratacao: 'true' },
     { item_quantidade_min: 1 },
     { situacoes_resultado: '1' },
     { fornecedores: [1] }
@@ -159,9 +159,7 @@ test('ITEM-FILTER-06: entradas inválidas e contexto de contratos são rejeitado
       s.service.execute(query({ pncp_filters })),
       e => e.code === 'INVALID_TYPE' || e.code === 'INVALID_DECIMAL'
     );
-  await assert.rejects(
-    s.service.execute(query({ pncp_filters: { possui_nfe: true } })),
-    e => e.code === 'DOCUMENT_FILTER_UNAVAILABLE'
-  );
+  for (const pncp_filters of [{ possui_nfe: true }, { permite_adesao: true }])
+    await assert.rejects(s.service.execute(query({ pncp_filters })), e => e.code === 'DOCUMENT_FILTER_UNAVAILABLE');
   assert.equal(s.requests.length, 0);
 });

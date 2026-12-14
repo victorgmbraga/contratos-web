@@ -822,8 +822,6 @@ export function demoFetch(url) {
       numero_controle_pncp: ['numero_controle_pncp', 1],
       numero_contratacao: ['numero_contratacao', 1],
       '-valor_total_estimado': ['valor_total_estimado', -1, true],
-      valor: ['valor_total_estimado', -1, true],
-      '-valor': ['valor_total_estimado', 1, true],
       data_inicio_vigencia: ['data_inicio_vigencia', 1],
       valor_global: ['valor_global', 1, true]
     }[p.get('ordenacao')] || ['data_publicacao_pncp', -1];

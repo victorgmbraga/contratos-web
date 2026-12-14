@@ -50,10 +50,10 @@ O seletor usa as opções oferecidas pelo portal oficial em [editais](https://pn
 | --- | --- |
 | Todos | `-data` (mais recentes), `data` (mais antigas), `relevancia` (relevância, com ou sem texto de busca). `data` e `-data` seguem a data de atualização do registro no PNCP, não a de publicação; por isso a ordenação pelo título da tabela fica na coluna Atualização |
 | Edital | `numero_controle_pncp` (controle PNCP), `-valor_total_estimado` (valor total estimado) |
-| Ata | `valor` (maior valor), `-valor` (menor valor) |
+| Ata | Apenas as ordenações comuns (`-data`, `data`, `relevancia`), seguindo o portal oficial |
 | Contrato | `numero_contratacao` (número da contratação), `numero_controle_pncp` (controle PNCP), `data_inicio_vigencia` (início da vigência), `valor_global` (valor global) |
 
-Os códigos são enviados exatamente como no PNCP, inclusive `valor`/`-valor` das atas. A aplicação preserva a ordem retornada pela fonte. Selecionar uma ordenação reinicia na página 1; trocar o tipo documental restaura `-data`. Links com uma ordenação incompatível exibem um erro antes de consultar o PNCP.
+Os códigos são enviados exatamente como no PNCP. A aplicação preserva a ordem retornada pela fonte. Selecionar uma ordenação reinicia na página 1; trocar o tipo documental restaura `-data`. Links com uma ordenação incompatível exibem um erro antes de consultar o PNCP.
 
 ### URL compartilhável da interface
 
@@ -122,7 +122,7 @@ Os demais filtros estão abaixo. A notação `min/max` e `inicio/fim` representa
 | Filtros | Formato e domínio |
 | --- | --- |
 | `orgaos_subrogados`, `unidades_subrogadas`, `fornecedores` | Listas de IDs numéricos em strings, obtidos por opções parciais ou sugestões; edital e contrato |
-| `permite_adesao` | Booleano; edital, ata e contrato |
+| `permite_adesao` | Booleano; exclusivo de ata |
 | `tipos_margens_preferencia` | ID único em string, conferido no domínio; apenas edital, pois o portal não oferece esse filtro para contratos |
 | `unidades_medida` | Lista de textos em `item_unidades_medida`, preservando caixa e espaços |
 | `item_quantidade_min/max`, `item_valor_unitario_estimado_min/max`, `item_valor_total_estimado_min/max` | Decimais não negativos em strings |
@@ -141,7 +141,7 @@ Os demais filtros estão abaixo. A notação `min/max` e `inicio/fim` representa
 | `fornecedores_subcontratados` | Lista de IDs numéricos em strings obtidos por opções parciais ou sugestões; exclusivo de contrato |
 | `data_assinatura_inicio/fim` | Datas reais `AAAA-MM-DD`; ata e contrato |
 | `data_inicio_vigencia_inicio/fim` | Datas reais `AAAA-MM-DD`; restringem a data de início da vigência em atas e contratos e, em editais, o início do recebimento de propostas (o PNCP indexa esse período como vigência). A capacidade informa o rótulo de edital em `labels_by_document` |
-| `data_fim_vigencia_inicio/fim` | Datas reais `AAAA-MM-DD` que limitam a data de fim da vigência da ata |
+| `data_fim_vigencia_inicio/fim` | Datas reais `AAAA-MM-DD` que limitam a data de fim da vigência do contrato ou da ata |
 | `situacao_ata` | Exclusivo de atas. `true` para canceladas e `false` para não canceladas. Pode ser combinado com o `status` de vigência |
 | `partes_envolvidas` | Exclusivo de atas. Lista de IDs retornados nas sugestões do PNCP, com a pontuação preservada |
 | `valor_global_min/max` | Decimais não negativos em strings; exclusivo de contrato |
@@ -158,7 +158,7 @@ Booleanos exigem valores JSON, sem aspas: `false` é enviado ao PNCP como `false
 
 Filtros de itens selecionam **contratações** na busca nativa. Tabela e CSV continuam contendo uma linha por contratação. Os detalhes exibem todos os itens, inclusive os que não satisfazem os critérios. Uma condição verdadeira na busca pode coexistir com itens que a informam como falsa nos detalhes. Não há garantia de que condições diferentes incidam sobre o mesmo item; a aplicação não aplica um refinamento local para impor essa correlação. Os nomes enviados à busca continuam sendo `categorias_leilao` e `beneficios`, embora os domínios usem aliases.
 
-`service.call("schema", {})` informa `columns`, `columns_by_document`, `capabilities`, `statuses`, `statuses_by_document`, `orders`, `orders_by_document`, `order_labels` e `limits`. O catálogo em [`src/pncp-arguments.json`](../src/pncp-arguments.json) contém 91 argumentos: sete controles reservados ao adaptador e 84 filtros. São 73 aplicáveis a edital, 24 a ata e 31 a contrato. `columns`, `statuses` e `orders` usam os padrões de edital; os mapas por documento fornecem os valores próprios de cada tipo, e `order_labels` contém os nomes exibidos no seletor. A compatibilidade de filtros é definida por `documents`.
+`service.call("schema", {})` informa `columns`, `columns_by_document`, `capabilities`, `statuses`, `statuses_by_document`, `orders`, `orders_by_document`, `order_labels` e `limits`. O catálogo em [`src/pncp-arguments.json`](../src/pncp-arguments.json) contém 91 argumentos: sete controles reservados ao adaptador e 84 filtros. São 72 aplicáveis a edital, 24 a ata e 31 a contrato. `columns`, `statuses` e `orders` usam os padrões de edital; os mapas por documento fornecem os valores próprios de cada tipo, e `order_labels` contém os nomes exibidos no seletor. A compatibilidade de filtros é definida por `documents`.
 
 Atas aceitam `ufs`, `orgaos`, `unidades`, `municipios`, `esferas`, `poderes`, `anos`, `modalidades`, `tipos`, `permite_adesao`, `data_publicacao_inicio/fim`, `data_assinatura_inicio/fim` e `data_inicio_vigencia_inicio/fim`. A atualização da busca de atas inclui `fontes`, `normativos_base`, `amparos_legais`, `modos_disputa`, `partes_envolvidas`, `situacao_ata` e `data_fim_vigencia_inicio/fim`. [Comunicado nº 12/26 do PNCP](https://www.gov.br/pncp/pt-br/central-de-conteudo/comunicados/2026/no-12-26-novidade-no-pncp-paginas-de-busca-serao-atualizadas-na-quarta-feira-25-11).
 

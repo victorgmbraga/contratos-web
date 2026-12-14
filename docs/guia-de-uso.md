@@ -38,17 +38,13 @@ A busca do PNCP aceita operadores. A seção **Dicas de busca** do mesmo painel 
 | Excluir um termo | `NOT` antes do termo | `office NOT microsoft` |
 | Uma frase exata | o texto entre aspas | `"microsoft office"` |
 
-Maiúsculas não fazem diferença nos termos. `or` minúsculo é tratado como palavra comum, e `-` e `*` não funcionam como operadores. A busca não se restringe ao objeto: uma busca por `microsoft` traz, por exemplo, compras de notebooks com Windows, porque o termo aparece nos itens. Segundo o PNCP, nas contratações o texto é procurado em:
+Maiúsculas não fazem diferença nos termos. `or` minúsculo é tratado como palavra comum, e `-` e `*` não funcionam como operadores. A busca não se restringe ao objeto: uma busca por `microsoft` traz, por exemplo, compras de notebooks com Windows, porque o termo aparece nos itens. Segundo o PNCP, o texto é procurado conforme o tipo de documento:
 
-- número de controle PNCP (com máscara) e número da contratação (número e ano);
-- descrição do objeto e informação complementar;
-- CNPJ ou nome do órgão/entidade e código ou nome da unidade compradora/vendedora, inclusive sub-rogados;
-- descrição ou informação complementar dos itens, código GTIN e código ou descrição NCM/NBS;
-- código de patrimônio ou de registro imobiliário;
-- CNPJ, CPF, nome ou identificação (estrangeiros) de fornecedor ou arrematante;
-- ano da contratação.
+- **Editais**: número de controle PNCP (com máscara), número da contratação (número e ano), descrição do objeto e informação complementar, CNPJ/nome do órgão e código/nome da unidade (inclusive sub-rogados), descrição ou informação complementar dos itens, GTIN, NCM/NBS, patrimônio ou registro imobiliário, fornecedor ou arrematante (CNPJ, CPF, nome ou identificação estrangeira) e ano da contratação;
+- **Atas**: número de controle PNCP da ata e da contratação, número/ano da ata e número do processo, objeto e informação complementar, órgão e unidade da contratação (inclusive sub-rogados) e órgão/unidade das partes envolvidas;
+- **Contratos e empenhos**: número de controle PNCP do contrato/empenho e da contratação, número do processo, objeto e informação complementar, órgão e unidade compradora/executora (inclusive sub-rogados), fornecedor/arrematante e subcontratado (nacionais ou estrangeiros), chave da NF-e, número do empenho e dados da emenda parlamentar (código, número, tipo e autor).
 
-Não há como restringir a busca a um desses campos. A lista também aparece em **Onde a busca procura**, nas dicas de busca.
+Não há como restringir a busca a um desses campos. A lista do tipo selecionado também aparece em **Onde a busca procura**, nas dicas de busca.
 
 ## Filtrar
 
@@ -67,7 +63,7 @@ Os filtros se combinam: o resultado precisa atender a todos. Dentro de um mesmo 
 
 O ícone de funil no cabeçalho de uma coluna abre diretamente o filtro correspondente.
 
-Em atas, **Ata cancelada** pode ser combinado com **Status temporal**. As colunas **Fim da vigência** e **Cancelada** abrem os filtros correspondentes. Para filtrar por **Partes envolvidas**, digite parte do nome e escolha uma sugestão do PNCP.
+Em atas, **Ata cancelada** pode ser combinado com **Status temporal**. As colunas **Fim da vigência** (em atas e contratos) e **Cancelada** (em atas) abrem os filtros correspondentes. Para filtrar por **Partes envolvidas**, digite parte do nome e escolha uma sugestão do PNCP.
 
 Se um campo estiver inválido ao aplicar os filtros, o modal mantém o rascunho e leva você até o campo. Se você começou a digitar uma data, complete o dia, o mês e o ano ou limpe o campo antes de pesquisar. Valores negativos são recusados. Em listas extensas, digite parte do nome ou o ID para encontrar opções além das primeiras 50.
 

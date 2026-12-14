@@ -112,13 +112,16 @@ test('DOCUMENTARY-04: tipos inválidos e capacidades restantes são recusados an
     for (const value of ['1', [1], ['nome'], []])
       await assert.rejects(s.service.execute(query({ pncp_filters: { [name]: value } })));
   await assert.rejects(
-    s.service.execute(query({ pncp_filters: { permite_adesao: 'true' } })),
+    s.service.execute(query({ document_type: 'ata', pncp_filters: { permite_adesao: 'true' } })),
     e => e.code === 'INVALID_TYPE'
   );
-  await assert.rejects(
-    s.service.execute(query({ pncp_filters: { possui_nfe: true } })),
-    e => e.code === 'DOCUMENT_FILTER_UNAVAILABLE'
-  );
+  for (const input of [
+    query({ pncp_filters: { possui_nfe: true } }),
+    query({ pncp_filters: { permite_adesao: true } }),
+    query({ document_type: 'contrato', pncp_filters: { permite_adesao: true } }),
+    query({ document_type: 'contrato', pncp_filters: { exigencia_conteudo_nacional: true } })
+  ])
+    await assert.rejects(s.service.execute(input), e => e.code === 'DOCUMENT_FILTER_UNAVAILABLE');
   assert.equal(s.requests.length, 0);
 });
 

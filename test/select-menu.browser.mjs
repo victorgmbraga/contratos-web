@@ -102,9 +102,9 @@ try {
   await control('document-type').press('Enter');
   await ready();
   assert.equal(await page.locator('#document-type').inputValue(), 'ata');
-  await choose('order', 'valor');
+  await choose('order', 'relevancia');
   await ready();
-  assert.equal(await control('order').locator('.select-value').innerText(), 'Maior valor');
+  assert.equal(await control('order').locator('.select-value').innerText(), 'Relevância');
   await page.goBack();
   await ready();
   await page.waitForFunction(

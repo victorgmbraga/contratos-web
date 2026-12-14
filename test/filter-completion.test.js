@@ -198,16 +198,15 @@ test('COMPLETE-04: sub-rogação, fornecedores e unidades de medida têm seleç�
   );
 });
 
-test('COMPLETE-05: os cinco novos booleanos distinguem ausência, true e false na pesquisa e no CSV', async () => {
+test('COMPLETE-05: os cinco booleanos adicionais distinguem ausência, true e false na pesquisa e no CSV', async () => {
   const s = demo(),
-    names = [
-      'permite_adesao',
+    editalNames = [
       'indicador_subcontratacao',
       'indicador_aplicacao_margem_preferencia',
       'indicador_aplicacao_beneficio_me_epp',
       'indicador_aplicacao_criterio_desempate'
     ];
-  for (const name of names)
+  for (const name of editalNames)
     for (const value of [true, false]) {
       const input = query({ pncp_filters: { [name]: value } }),
         r = await s.execute(input),
@@ -216,6 +215,14 @@ test('COMPLETE-05: os cinco novos booleanos distinguem ausência, true e false n
       assert.equal(csv.metadata.exported_rows, 16, name);
       assert.equal(csv.metadata.effective_filters[name], value);
     }
+  for (const value of [true, false]) {
+    const input = query({ document_type: 'ata', pncp_filters: { permite_adesao: value } }),
+      r = await s.execute(input),
+      csv = await s.export(input);
+    assert.equal(r.total, 6, 'permite_adesao');
+    assert.equal(csv.metadata.exported_rows, 6, 'permite_adesao');
+    assert.equal(csv.metadata.effective_filters.permite_adesao, value);
+  }
   assert.equal((await s.execute(query())).total, 64);
 });
 
@@ -300,7 +307,7 @@ test('COMPLETE-08: contratos projetam seus valores, datas, fornecedores e links 
     );
 });
 
-test('COMPLETE-09: os nove filtros exclusivos de contratos funcionam com limites exatos e valores ausentes', async () => {
+test('COMPLETE-09: os filtros próprios de contratos funcionam com limites exatos e valores ausentes', async () => {
   const s = demo(),
     cases = [
       ['tipos_contrato', ['1'], 16],
@@ -311,6 +318,8 @@ test('COMPLETE-09: os nove filtros exclusivos de contratos funcionam com limites
       ['data_assinatura_fim', '2026-08-01', 2],
       ['data_inicio_vigencia_inicio', '2026-09-28', 1],
       ['data_inicio_vigencia_fim', '2026-09-01', 2],
+      ['data_fim_vigencia_inicio', '2027-01-01', 16],
+      ['data_fim_vigencia_fim', '2026-12-31', 16],
       ['valor_global_min', '9007199254740993.12345', 1],
       ['valor_global_max', '10000.50', 1]
     ];

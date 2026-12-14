@@ -72,7 +72,7 @@ export const documentStatuses = {
 const commonOrders = ['-data', 'data', 'relevancia'];
 export const documentOrders = {
   edital: [...commonOrders, 'numero_controle_pncp', '-valor_total_estimado'],
-  ata: [...commonOrders, 'valor', '-valor'],
+  ata: [...commonOrders],
   contrato: [...commonOrders, 'numero_contratacao', 'numero_controle_pncp', 'data_inicio_vigencia', 'valor_global']
 };
 export const orderLabels = {
@@ -81,8 +81,6 @@ export const orderLabels = {
   relevancia: 'Relevância',
   numero_controle_pncp: 'Controle PNCP',
   '-valor_total_estimado': 'Valor total estimado',
-  valor: 'Maior valor',
-  '-valor': 'Menor valor',
   numero_contratacao: 'Número da contratação',
   data_inicio_vigencia: 'Início da vigência',
   valor_global: 'Valor global'
@@ -128,7 +126,9 @@ const contractColumns = [
     visible: true,
     native_range: ['data_inicio_vigencia_inicio', 'data_inicio_vigencia_fim']
   }),
-  column('data_fim_vigencia', 'Fim da vigência', 'date'),
+  column('data_fim_vigencia', 'Fim da vigência', 'date', {
+    native_range: ['data_fim_vigencia_inicio', 'data_fim_vigencia_fim']
+  }),
   column('possui_nfe', 'Possui nota fiscal', 'boolean')
 ];
 const ataColumns = [

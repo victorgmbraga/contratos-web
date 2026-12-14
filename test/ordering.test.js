@@ -8,7 +8,7 @@ import { config, document, service, query, csvBytes } from './helpers.js';
 // Opções oferecidas por ResultPanel.setOrder no portal oficial do PNCP.
 const expected = {
   edital: ['-data', 'data', 'relevancia', 'numero_controle_pncp', '-valor_total_estimado'],
-  ata: ['-data', 'data', 'relevancia', 'valor', '-valor'],
+  ata: ['-data', 'data', 'relevancia'],
   contrato: [
     '-data',
     'data',
@@ -43,7 +43,7 @@ test('ORDER-02: critérios válidos preservam o código nativo em consultas e UR
 
 test('ORDER-03: ordenação incompatível é rejeitada antes da rede, inclusive no CSV e nos links', async () => {
   const s = service([]),
-    orders = new Set(Object.values(expected).flat());
+    orders = new Set([...Object.values(expected).flat(), 'valor', '-valor']);
   for (const [document_type, allowed] of Object.entries(expected))
     for (const order of orders) {
       if (allowed.includes(order)) continue;

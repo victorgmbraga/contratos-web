@@ -59,13 +59,14 @@ try {
       'office NOT microsoft',
       '"microsoft office"'
     ]);
-    // A lista de campos pesquisados pelo PNCP fica recolhida e abre pelo teclado.
+    // A lista de campos pesquisados pelo PNCP fica recolhida, acompanha o tipo e abre pelo teclado.
     const fields = page.locator('.search-help-fields');
     assert.equal(await fields.getAttribute('open'), null);
     await fields.locator('summary').focus();
     await page.keyboard.press('Enter');
     assert.equal(await fields.getAttribute('open'), '');
-    const items = await fields.locator('li').allInnerTexts();
+    const visibleItems = () => fields.locator('[data-search-fields]:not([hidden]) li').allInnerTexts();
+    const items = await visibleItems();
     assert.equal(items.length, 11);
     assert(items.includes('Descrição ou informação complementar dos itens'));
     const open = await panel.boundingBox();
@@ -86,6 +87,26 @@ try {
         document.querySelector('#search-help-button').getAttribute('aria-expanded') === 'false'
     );
     assert.equal(await page.evaluate(() => document.activeElement.id), 'search-help-button');
+    // Trocar o tipo documental atualiza "Onde a busca procura" para atas e contratos.
+    for (const [type, expectedCount, expectedText] of [
+      ['ata', 7, 'CNPJ ou nome do órgão/entidade das partes envolvidas'],
+      ['contrato', 10, 'Código, número, tipo e autor ou nome do autor de emenda parlamentar'],
+      ['edital', 11, 'Descrição ou informação complementar dos itens']
+    ]) {
+      await page.locator('#document-type').selectOption(type);
+      await page.waitForFunction(() => !document.querySelector('#refresh-button').disabled);
+      await trigger.click();
+      await panel.waitFor();
+      if ((await tips.getAttribute('open')) === null) await tips.locator('> summary').click();
+      if ((await fields.getAttribute('open')) === null) await fields.locator('summary').click();
+      const current = await visibleItems();
+      assert.equal(current.length, expectedCount, type);
+      assert(current.includes(expectedText), type);
+      const boxForType = await panel.boundingBox();
+      assert(boxForType.y + boxForType.height <= (await page.evaluate(() => innerHeight)) + 1, `${type} cabe na tela`);
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('#search-help').matches(':popover-open'));
+    }
     // O exemplo preenche a busca sem pesquisar; Enter confirma e o texto vai ao PNCP como digitado.
     await trigger.click();
     if ((await tips.getAttribute('open')) === null) await tips.locator('> summary').click();

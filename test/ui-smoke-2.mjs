@@ -251,9 +251,9 @@ try {
   assert.equal(await page.locator('#filter-suggestions-anos .suggestion').innerText(), '2026');
   await page.locator('#filters-dialog .close-dialog[aria-label="Fechar"]').click();
   check('Domínio de anos no formato real do PNCP');
-  assert.equal(await assertFilterCatalog('edital'), 73);
+  assert.equal(await assertFilterCatalog('edital'), 72);
   await assertRepresentativeFilters();
-  check('Os 73 filtros de editais têm controles compatíveis com seus tipos');
+  check('Os 72 filtros de editais têm controles compatíveis com seus tipos');
   await session.finish();
 } catch (error) {
   await diagnoseBrowserFailure(error);

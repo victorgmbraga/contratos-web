@@ -54,6 +54,14 @@ test('FILTER-01: catálogo completo habilitado com contextos e proveniência exp
   assert.equal(caps.find(c => c.name === 'naturezas_juridicas').domain_source, 'catalog');
   assert.deepEqual(caps.find(c => c.name === 'tipos_contrato').documents, ['contrato']);
   assert.deepEqual(caps.find(c => c.name === 'tipos_margens_preferencia').documents, ['edital']);
+  assert.deepEqual(caps.find(c => c.name === 'exigencia_conteudo_nacional').documents, ['edital']);
+  assert.deepEqual(caps.find(c => c.name === 'permite_adesao').documents, ['ata']);
+  assert.deepEqual(caps.find(c => c.name === 'data_fim_vigencia_inicio').documents, ['contrato', 'ata']);
+  assert.deepEqual(caps.find(c => c.name === 'data_fim_vigencia_fim').documents, ['contrato', 'ata']);
+  assert.deepEqual(s.columns_by_document.contrato.find(c => c.field === 'data_fim_vigencia').native_range, [
+    'data_fim_vigencia_inicio',
+    'data_fim_vigencia_fim'
+  ]);
 });
 
 test('FILTER-02: SRP booleano, IBGE textual e enumeração singular são validados antes da rede', () => {

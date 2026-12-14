@@ -212,8 +212,8 @@
   {
     "name": "exigencia_conteudo_nacional",
     "format": "booleano",
-    "context": "E C",
-    "description": "Exigência de conteúdo nacional no registro pesquisado."
+    "context": "E",
+    "description": "Exigência de conteúdo nacional no item da contratação."
   },
   {
     "name": "possui_emenda_parlamentar",
@@ -224,8 +224,8 @@
   {
     "name": "permite_adesao",
     "format": "booleano",
-    "context": "E C A",
-    "description": "Indicação de permissão de adesão informada no registro."
+    "context": "A",
+    "description": "Indicação de permissão de adesão informada na ata."
   },
   {
     "name": "tipos_margens_preferencia",
@@ -302,14 +302,14 @@
   {
     "name": "data_fim_vigencia_inicio",
     "format": "data",
-    "context": "A",
-    "description": "Limite inferior aplicado à data de fim da vigência da ata."
+    "context": "C A",
+    "description": "Limite inferior aplicado à data de fim da vigência do contrato ou da ata."
   },
   {
     "name": "data_fim_vigencia_fim",
     "format": "data",
-    "context": "A",
-    "description": "Limite superior aplicado à data de fim da vigência da ata."
+    "context": "C A",
+    "description": "Limite superior aplicado à data de fim da vigência do contrato ou da ata."
   },
   {
     "name": "data_assinatura_inicio",
