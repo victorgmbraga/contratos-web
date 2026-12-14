@@ -37,6 +37,7 @@ try {
   assert((await page.locator('#detail-panel-detalhes dt').count()) > 12);
   assert.match(await page.locator('#detail-panel-detalhes').innerText(), /Modo de disputa/);
   const detailLabels = await page.locator('#detail-panel-detalhes dt').allInnerTexts();
+  assert(!detailLabels.includes('ID do critério de julgamento'));
   // Campos principais primeiro, com valores adjacentes e fonte normal.
   assert.deepEqual(detailLabels.slice(0, 7), [
     'Controle PNCP',

@@ -88,7 +88,6 @@ const indexedDefinitions = [
   ['modo_disputa_nome', 'Modo de disputa'],
   ['modo_disputa_id', 'ID do modo de disputa'],
   ['criterio_julgamento_nome', 'Critério de julgamento'],
-  ['criterio_julgamento_id', 'ID do critério de julgamento'],
   ['tipo_margem_preferencia_nome', 'Tipo de margem de preferência'],
   ['tipo_margem_preferencia_id', 'ID do tipo de margem de preferência'],
   ['tipo_margem_preferencia', 'Tipo de margem de preferência'],
@@ -223,6 +222,9 @@ const omittedFields = new Set([
   'siteUrl',
   // Metadado do registro da busca; a fonte não o documenta como data de criação da contratação.
   'createdAt',
+  // Identificador numérico sem utilidade na visualização quando o PNCP omite o nome do critério.
+  'criterio_julgamento_id',
+  'criterioJulgamentoId',
   'document_type',
   'documentType',
   'description',

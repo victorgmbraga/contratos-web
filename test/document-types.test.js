@@ -1061,21 +1061,28 @@ test('DOCUMENTS-22: detalhes indexados preservam todos os campos não vazios, in
   assert(onlyId.some(field => field.field === 'situacao_id'));
 });
 
-test('DOCUMENTS-27: nome vazio em lista não oculta o identificador e createdAt não é exibido', () => {
-  const criteria = nome =>
+test('DOCUMENTS-27: nome vazio em lista não oculta o identificador, mas createdAt e ID do critério de julgamento são omitidos', () => {
+  const legal = nome =>
     indexedDocumentFields({
       document_type: 'edital',
       createdAt: '2026-12-01T15:39:40.615957',
+      amparo_legal_id: ['1'],
+      amparo_legal_nome: nome,
       criterio_julgamento_id: ['1'],
       criterio_julgamento_nome: nome
     }).map(({ title, value }) => [title, value]);
   for (const empty of [[null], [''], ['   '], '   ', [], null])
-    assert.deepEqual(criteria(empty), [['ID do critério de julgamento', '1']], JSON.stringify(empty));
-  assert.deepEqual(criteria(['Menor preço']), [['Critério de julgamento', 'Menor preço']]);
+    assert.deepEqual(legal(empty), [['ID do amparo legal', '1']], JSON.stringify(empty));
+  assert.deepEqual(legal(['Menor preço']), [
+    ['Amparo legal', 'Menor preço'],
+    ['Critério de julgamento', 'Menor preço']
+  ]);
   const { fields } = projectDocument('edital', {
     numeroControlePNCP: '01234567000189-1-000001/2026',
+    criterioJulgamentoId: 1,
     amparoLegal: { codigo: 19, descricao: '   ' }
   });
+  assert(!fields.some(({ field }) => field === 'criterioJulgamentoId'));
   assert.deepEqual(
     fields.filter(({ field }) => field.startsWith('amparoLegal.')).map(({ field, value }) => [field, value]),
     [['amparoLegal.codigo', '19']]
