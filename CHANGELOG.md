@@ -9,6 +9,7 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 - A exportação completa reconfere a quantidade de arquivos e termos, assim como a de eventos de editais e atas, quando a última página está cheia. Se o histórico de um contrato terminar abaixo da contagem informada pelo PNCP, o JSON preserva os eventos recebidos e registra um aviso.
 - Datas incompletas impedem a pesquisa até que o campo seja corrigido ou limpo. Ao repetir uma consulta pelo teclado em **Detalhes** ou nas abas de listagens, o foco permanece no painel.
 - Os builds do site e do HTML único rejeitam filtros desconhecidos ou reservados em `PNCP_VALIDATED_FILTERS`. A consulta de itens sinaliza dados inválidos quando o PNCP fornece `temResultado` em formato incompatível.
+- Atualiza as dependências de desenvolvimento: ESLint 10.17.0, Playwright 1.66.0, Prettier 3.10.3 e Vite 8.4.4 (com Rolldown 1.5.1).
 
 ## 2.11.0 — 2026-12-07
 
