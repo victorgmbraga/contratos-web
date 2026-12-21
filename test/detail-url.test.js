@@ -5,7 +5,7 @@ import { readQueryUrl, writeQueryUrl } from '../src/browser/query-url.js';
 import { schema } from '../src/schema.js';
 import { config } from './helpers.js';
 const base = 'https://example.test/contratos-web/?demo=1&q=engenharia&ufs=DF&pagina=2#resultados';
-const documents = ['edital', 'ata', 'contrato'].map(type => ({
+const documents = ['edital', 'ata', 'contrato', 'irp'].map(type => ({
   type,
   cnpj: '01234567000189',
   ano: '2025',
@@ -49,7 +49,7 @@ test('DETAIL-URL-04: inválidos e abas incompatíveis são rejeitados', () => {
     '?aba=itens',
     '?detalhe=',
     '?detalhe=edital/01234567000189/2025/1&aba=',
-    '?detalhe=irp/01234567000189/2025/1',
+    '?detalhe=outro/01234567000189/2025/1',
     '?detalhe=edital/123/2025/1',
     '?detalhe=edital/01234567000189/25/1',
     '?detalhe=edital/01234567000189/2025/0',

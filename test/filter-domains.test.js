@@ -21,7 +21,7 @@ test('FILTER-01: catálogo completo habilitado com contextos e proveniência exp
   assert.equal(caps.length, 91);
   assert.deepEqual(
     s.document_types.filter(type => type.enabled).map(type => type.id),
-    ['edital', 'ata', 'contrato', 'pcaorgao']
+    ['edital', 'ata', 'contrato', 'pcaorgao', 'irp']
   );
   assert.equal(caps.filter(c => !c.reserved && c.state === 'enabled').length, 84);
   assert.equal(caps.filter(c => c.state === 'unsupported_document').length, 0);
@@ -54,10 +54,10 @@ test('FILTER-01: catálogo completo habilitado com contextos e proveniência exp
   assert.equal(caps.find(c => c.name === 'naturezas_juridicas').domain_source, 'catalog');
   assert.deepEqual(caps.find(c => c.name === 'tipos_contrato').documents, ['contrato']);
   assert.deepEqual(caps.find(c => c.name === 'tipos_margens_preferencia').documents, ['edital']);
-  assert.deepEqual(caps.find(c => c.name === 'exigencia_conteudo_nacional').documents, ['edital']);
-  assert.deepEqual(caps.find(c => c.name === 'permite_adesao').documents, ['ata']);
-  assert.deepEqual(caps.find(c => c.name === 'data_fim_vigencia_inicio').documents, ['contrato', 'ata']);
-  assert.deepEqual(caps.find(c => c.name === 'data_fim_vigencia_fim').documents, ['contrato', 'ata']);
+  assert.deepEqual(caps.find(c => c.name === 'exigencia_conteudo_nacional').documents, ['edital', 'irp']);
+  assert.deepEqual(caps.find(c => c.name === 'permite_adesao').documents, ['ata', 'irp']);
+  assert.deepEqual(caps.find(c => c.name === 'data_fim_vigencia_inicio').documents, ['contrato', 'ata', 'irp']);
+  assert.deepEqual(caps.find(c => c.name === 'data_fim_vigencia_fim').documents, ['contrato', 'ata', 'irp']);
   assert.deepEqual(s.columns_by_document.contrato.find(c => c.field === 'data_fim_vigencia').native_range, [
     'data_fim_vigencia_inicio',
     'data_fim_vigencia_fim'

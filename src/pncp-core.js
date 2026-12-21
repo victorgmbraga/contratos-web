@@ -1,9 +1,24 @@
 import { parseExactJson as parse, isExactJsonNumber } from './exact-json.js';
 import { AppError, assert, fail } from './errors.js';
-import { scalarText, itemSituation, decimalText, isPlainObject, documentPortalLink, secretZero } from './adapter.js';
+import {
+  unpadSequence,
+  scalarText,
+  itemSituation,
+  decimalText,
+  isPlainObject,
+  documentPortalLink,
+  secretZero
+} from './adapter.js';
 import { domainAliases, catalogDomains, referenceDomains, partialDomains } from './filter-domains.js';
 import { relatedResources, projectRelated } from './related.js';
-import { resourcesFor, nativeDocumentPath, projectDocument, recordFields, controlLink } from './document-details.js';
+import {
+  resourcesFor,
+  nativeDocumentPath,
+  projectDocument,
+  projectIrpItem,
+  recordFields,
+  controlLink
+} from './document-details.js';
 
 import { planDetails, planRow } from './pca.js';
 import { delay } from './operation.js';
@@ -272,7 +287,7 @@ export class PncpClient {
     }
   }
   /** @returns {Promise<any>} */
-  async get(url, op, allowNoContent = false) {
+  async get(url, op, allowNoContent = false, readTimeout = this.config.PNCP_READ_TIMEOUT_SECONDS) {
     const origin = new URL(url).origin;
     const reserve = () => {
       op.check();
@@ -296,7 +311,7 @@ export class PncpClient {
       let retryDelay = 0;
       const initial = await this.acquire(op.signal, op.priority, (now, commit) => {
         reserve();
-        const signal = AbortSignal.any([op.signal, AbortSignal.timeout(this.config.PNCP_READ_TIMEOUT_SECONDS * 1000)]);
+        const signal = AbortSignal.any([op.signal, AbortSignal.timeout(readTimeout * 1000)]);
         commit();
         let response;
         try {
@@ -644,14 +659,21 @@ export class PncpClient {
     checkResource(document, resource);
     if (!countedResources.includes(resource) || isContractHistory(document, resource)) return null;
     const path = listingPath(document, resource, this.config.PNCP_DETAIL_BASE_URL, true);
-    return integer(await this.get(path, op), 'Quantidade de registros');
+    const timeout =
+      document.type === 'irp' && resource === 'historico' ? this.config.PNCP_IRP_HISTORY_TIMEOUT_SECONDS : undefined;
+    return integer(await this.get(path, op, false, timeout), 'Quantidade de registros');
   }
   async document(document, op) {
     if (document.type === 'pcaorgao') {
       const path = nativeDocumentPath(document, this.config.PNCP_DETAIL_BASE_URL);
       return planDetails(document, await this.get(path + '/consolidado', op));
     }
-    assert(['edital', 'ata', 'contrato'].includes(document.type), 'NOT_FOUND', 'Tipo de detalhe não disponível.', 404);
+    assert(
+      ['edital', 'ata', 'contrato', 'irp'].includes(document.type),
+      'NOT_FOUND',
+      'Tipo de detalhe não disponível.',
+      404
+    );
     const base = document.type === 'edital' ? this.config.PNCP_CONSULTATION_BASE_URL : this.config.PNCP_DETAIL_BASE_URL;
     const record = await this.get(nativeDocumentPath(document, base), op);
     assert(
@@ -660,6 +682,15 @@ export class PncpClient {
       'PNCP retornou detalhes de outro documento ou sem identidade válida.',
       502
     );
+    if (document.type === 'irp') {
+      checkSequence(record, 'sequencialIrp', unpadSequence(document.sequencial));
+      assert(
+        scalarText(record.anoIrp) === document.ano && record.orgaoEntidade?.cnpj === document.cnpj,
+        'INVALID_UPSTREAM',
+        'IRP de outro órgão ou exercício.',
+        502
+      );
+    }
     // Compra totalmente sigilosa e sem resultado: o zero do valor estimado substitui o valor real.
     if (
       secretZero(
@@ -677,13 +708,27 @@ export class PncpClient {
     const counted = countedResources.includes(resource),
       unpaged = resource === 'instrumentocobranca' || resource === 'categorias',
       contractHistory = isContractHistory(document, resource);
-    let total =
-      counted && paginationMode !== 'until_empty'
-        ? integer(
-            await this.get(listingPath(document, resource, this.config.PNCP_DETAIL_BASE_URL, true), op),
-            'Quantidade de registros'
-          )
-        : null;
+    const irpHistory = document.type === 'irp' && resource === 'historico';
+    const params = new URLSearchParams({ pagina: String(page), tamanhoPagina: String(size) });
+    let total = null,
+      result;
+    if (irpHistory) {
+      // As duas rotas de histórico de IRP podem demorar mais de 40 s cada.
+      try {
+        [total, result] = await Promise.all([
+          this.relatedQuantity(document, resource, op),
+          this.get(`${path}?${params}`, op, true, this.config.PNCP_IRP_HISTORY_TIMEOUT_SECONDS)
+        ]);
+      } catch (error) {
+        op.cancel(error);
+        throw error;
+      }
+    } else if (counted && paginationMode !== 'until_empty') {
+      total = integer(
+        await this.get(listingPath(document, resource, this.config.PNCP_DETAIL_BASE_URL, true), op),
+        'Quantidade de registros'
+      );
+    }
     if (counted && !contractHistory)
       assert(page <= Math.max(1, Math.ceil(total / size)), 'PAGE_OUT_OF_RANGE', 'Página além da listagem atual.', 422, {
         last_page: Math.max(1, Math.ceil(total / size))
@@ -695,11 +740,9 @@ export class PncpClient {
     };
     if (unpaged && !unpagedCache) purge();
     const cached = unpaged ? cache.get(path) : undefined;
-    let result;
     const bytesBefore = op.bytes;
     // Contract history counts can underreport even zero; always inspect the requested page.
-    if (!cached) {
-      const params = new URLSearchParams({ pagina: String(page), tamanhoPagina: String(size) });
+    if (!cached && !irpHistory) {
       try {
         result = total === 0 && !contractHistory ? [] : await this.get(unpaged ? path : `${path}?${params}`, op, true);
       } catch (error) {
@@ -762,6 +805,7 @@ export class PncpClient {
     let projected;
     try {
       projected = data.map(record => {
+        if (document.type === 'irp' && resource === 'itens') return projectIrpItem(record);
         if (document.type === 'pcaorgao') return planRow(document, resource, record);
         if (resource === 'partesenvolvidas') return { fields: recordFields(resource, record) };
         if (Object.hasOwn(childSequenceFields, resource)) {

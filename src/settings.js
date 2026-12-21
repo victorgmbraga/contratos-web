@@ -5,6 +5,7 @@ export const defaults = {
   PNCP_DETAIL_BASE_URL: 'https://pncp.gov.br/api/pncp/v1',
   PNCP_CONSULTATION_BASE_URL: 'https://pncp.gov.br/api/consulta/v1',
   PNCP_READ_TIMEOUT_SECONDS: 30,
+  PNCP_IRP_HISTORY_TIMEOUT_SECONDS: 90,
   PNCP_OPERATION_TIMEOUT_SECONDS: 120,
   PNCP_MAX_RETRIES: 2,
   PNCP_MAX_CONCURRENT_REQUESTS: 2,

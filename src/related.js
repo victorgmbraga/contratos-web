@@ -23,7 +23,7 @@ const text = (record, field) => {
 const positive = value => /^\d+$/.test(value || '') && BigInt(value) > 0n;
 const unpad = sequence => sequence?.replace(/^0+(?=\d)/, '');
 function checkHistoryParent(record, document) {
-  const prefix = document.type === 'contrato' ? 'contrato' : 'compra',
+  const prefix = document.type === 'irp' ? 'irp' : document.type === 'contrato' ? 'contrato' : 'compra',
     ata = document.type === 'ata';
   const fields = [
     [prefix + 'OrgaoCnpj', document.cnpj],
@@ -45,11 +45,23 @@ function checkHistoryParent(record, document) {
 export function projectRelated(resource, record, purchase) {
   if (resource === 'arquivos') {
     const sequence = text(record, 'sequencialDocumento');
+    if (purchase.type === 'irp') {
+      const parent = controlDocument(record.numeroControleIrp);
+      assert(
+        parent?.type === 'irp' &&
+          documentPortalLink(parent) === documentPortalLink(purchase) &&
+          text(record, 'cnpjOrgaoGerenciadorIrp') === purchase.cnpj &&
+          unpad(text(record, 'sequencialIrp')) === unpad(purchase.sequencial),
+        'INVALID_UPSTREAM',
+        'Arquivo sem identificação válida da IRP.',
+        502
+      );
+    }
     return {
       titulo: text(record, 'titulo'),
       tipo: text(record, 'tipoDocumentoNome'),
       data_publicacao: text(record, 'dataPublicacaoPncp'),
-      url: safeFileLink(text(record, 'url')),
+      url: safeFileLink(text(record, purchase.type === 'irp' ? 'urlDownload' : 'url')),
       sequencialDocumento: positive(sequence) ? sequence : undefined
     };
   }
@@ -62,6 +74,9 @@ export function projectRelated(resource, record, purchase) {
           .join(' - ') || null,
       nome:
         text(record, 'documentoTitulo') ??
+        (purchase.type === 'irp' && positive(text(record, 'itemNumero'))
+          ? `Item ${text(record, 'itemNumero')}`
+          : null) ??
         text(record, 'documentoAtaTitulo') ??
         text(record, 'tituloDocumentoContrato') ??
         text(record, 'tituloDocumentoTermoContrato') ??

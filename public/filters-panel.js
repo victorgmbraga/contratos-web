@@ -27,12 +27,16 @@ export function createFiltersPanel({
   const labelKey = (type, name, id) => JSON.stringify([type, name, id]);
   // Opções escolhidas recentemente nos campos com sugestão, mostradas antes de digitar.
   const recents = createRecentFilterOptions(() => window.localStorage);
+  // Em IRP a busca exige IDs municipais do PNCP, diferentes dos códigos IBGE do catálogo local.
+  const usesIbge = (type, name) => type !== 'irp' && MUNICIPALITY_FIELDS.includes(name);
+  const recentKey = editor =>
+    editor.draft.document_type === 'irp' && editor.cap.name === 'municipios' ? 'irp:municipios' : editor.cap.name;
   let municipalityCatalogFailed = false;
   function optionLabel(name, id, type = state.query.document_type) {
     const cap = state.schema.capabilities.find(cap => cap.name === name),
       current = state.domains[cap?.domain]?.find(option => option.id === id)?.label;
     return (
-      (MUNICIPALITY_FIELDS.includes(name) ? municipalities?.get(id)?.label : undefined) ??
+      (usesIbge(type, name) ? municipalities?.get(id)?.label : undefined) ??
       (cap?.domain_kind === 'suggest' ? undefined : current) ??
       selectedLabels.get(labelKey(type, name, id)) ??
       current ??
@@ -44,7 +48,7 @@ export function createFiltersPanel({
     if (signal.aborted) return;
     const type = query.document_type;
     // Municípios usam o código IBGE: o rótulo vem da relação local, sem consultar o PNCP.
-    if (municipalities && MUNICIPALITY_FIELDS.some(field => query.pncp_filters[field]?.length))
+    if (type !== 'irp' && municipalities && MUNICIPALITY_FIELDS.some(field => query.pncp_filters[field]?.length))
       await municipalities.load().then(
         () => {
           municipalityCatalogFailed = false;
@@ -126,8 +130,8 @@ export function createFiltersPanel({
         recebendo_proposta: 'Recebendo propostas',
         encerradas: 'Encerradas',
         propostas_encerradas: 'Em julgamento (propostas encerradas)',
-        vigente: 'Vigentes',
-        nao_vigente: 'Não vigentes'
+        vigente: state.query.document_type === 'irp' ? 'Prazo aberto' : 'Vigentes',
+        nao_vigente: state.query.document_type === 'irp' ? 'Prazo encerrado' : 'Não vigentes'
       };
     {
       const select = $('status');
@@ -316,7 +320,11 @@ export function createFiltersPanel({
     const available = state.schema.capabilities.filter(
       c => !c.reserved && c.state === 'enabled' && c.documents.includes(state.draft.document_type)
     );
-    const primary = PRIMARY_FILTERS.map(name => available.find(c => c.name === name)).filter(Boolean);
+    const primaryNames =
+      state.draft.document_type === 'irp'
+        ? ['data_fim_vigencia_inicio', 'data_fim_vigencia_fim', ...PRIMARY_FILTERS]
+        : PRIMARY_FILTERS;
+    const primary = primaryNames.map(name => available.find(c => c.name === name)).filter(Boolean);
     const groups = [
       ['Principais', primary],
       ...FILTER_GROUPS.map(groupName => [
@@ -333,9 +341,11 @@ export function createFiltersPanel({
           'summary',
           groupName === 'Contratação' && state.draft.document_type !== 'edital'
             ? 'Documento'
-            : groupName === 'Contrato' && state.draft.document_type === 'ata'
-              ? 'Ata'
-              : groupName
+            : groupName === 'Contrato' && state.draft.document_type === 'irp'
+              ? 'IRP'
+              : groupName === 'Contrato' && state.draft.document_type === 'ata'
+                ? 'Ata'
+                : groupName
         );
       // O grupo do campo alvo já nasce aberto (sem animação), para a rolagem usar a altura final.
       group.open = groupName === 'Principais' || caps.some(cap => cap.name === target);
@@ -425,7 +435,7 @@ export function createFiltersPanel({
     if (cap.domain && cap.cardinality === 'multiple') {
       editor.input = el('input');
       editor.input.type = 'search';
-      editor.municipal = Boolean(municipalities) && MUNICIPALITY_FIELDS.includes(cap.name);
+      editor.municipal = Boolean(municipalities) && usesIbge(editor.draft.document_type, cap.name);
       editor.input.placeholder = editor.municipal
         ? 'Buscar município'
         : cap.domain_kind === 'suggest'
@@ -747,7 +757,7 @@ export function createFiltersPanel({
     for (const id of ids) selectedLabels.set(labelKey(editor.draft.document_type, editor.cap.name, id), label);
     const keys = new Set(ids.map(variantKey)),
       removing = editor.selected.some(value => keys.has(variantKey(value.id)));
-    if (!removing && editor.cap.domain_kind === 'suggest') recents.add(editor.cap.name, { id: ids[0], label, ids });
+    if (!removing && editor.cap.domain_kind === 'suggest') recents.add(recentKey(editor), { id: ids[0], label, ids });
     editor.selected = removing
       ? editor.selected.filter(value => !keys.has(variantKey(value.id)))
       : [...editor.selected, ...ids.map(id => ({ id, label }))];
@@ -850,7 +860,7 @@ export function createFiltersPanel({
     const term = normalizedOptionText(text);
     // Recentes antigos podem trazer IDs internos de município; o filtro usa só o código IBGE.
     return recents
-      .list(editor.cap.name)
+      .list(recentKey(editor))
       .filter(option => !editor.municipal || /^\d{7}$/.test(option.id))
       .map(option => ({ ...option, label: (editor.municipal && municipalities.get(option.id)?.label) || option.label }))
       .filter(option => !term || normalizedOptionText(option.label).includes(term));
@@ -925,7 +935,7 @@ export function createFiltersPanel({
     list.replaceChildren();
     groups = groups.map(group => ({ ...group, options: mergeVariants(group.options, seen) }));
     // Variantes já conhecidas (domínio carregado e recentes) entram no grupo da opção mostrada.
-    for (const option of [...(editor.options || []), ...recents.list(editor.cap.name)])
+    for (const option of [...(editor.options || []), ...recents.list(recentKey(editor))])
       if (seen.has(variantKey(option.id))) addIds(seen.get(variantKey(option.id)), option);
     pruneIds(seen.values());
     const options = groups.flatMap(group => group.options);

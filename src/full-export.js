@@ -301,7 +301,12 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
       await guard(entry, resource, async () => {
         const records = plain(await pages(entry, identity, resource));
         const hasChildren = type === 'contrato' && childResources.includes(resource);
-        if (type === 'pcaorgao' || hasChildren || ['arquivos', 'atas', 'contratos'].includes(resource))
+        if (
+          type === 'pcaorgao' ||
+          resource === 'itens' ||
+          hasChildren ||
+          ['arquivos', 'atas', 'contratos'].includes(resource)
+        )
           checkUniqueRecords(records);
         entry.listagens[resource] = records;
         if (resource === 'arquivos') entry.arquivos.push(...records.map(record => fileRecord('arquivos', record)));

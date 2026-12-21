@@ -81,6 +81,14 @@ for (const type of ['edital', 'ata', 'contrato', 'pcaorgao']) {
   });
 }
 
+check('IRP com identidade e prazo de manifestação', async () => {
+  const result = await call('execute', { query: { document_type: 'irp', size: 10 } });
+  expect(
+    result.data.some(row => row._document && row.prazo_manifestacao_interesse),
+    'Nenhuma IRP identificada com prazo'
+  );
+  return `${fmt(result.total)} intenções`;
+});
 check('Ordenação decrescente por valor em edital', () => checkDescendingValue(call, 'edital'));
 
 // Um filtro de cada tipo deve restringir o resultado sem zerá-lo: se o PNCP ignorar o parâmetro

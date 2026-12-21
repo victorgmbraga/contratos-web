@@ -123,6 +123,7 @@ export function itemSituation(item) {
   );
   return values[0] || values[1] || null;
 }
+export const irpItemType = value => (value === 'M' ? 'Material' : value === 'S' ? 'Serviço' : value);
 export function identity(raw) {
   const type = scalarText(raw.document_type);
   const control = scalarText(raw.numero_controle_pncp);
@@ -131,7 +132,7 @@ export function identity(raw) {
 }
 export const unpadSequence = value => value.replace(/^0+(?=\d)/, '');
 export function controlDocument(control) {
-  const match = scalarText(control)?.match(/^([A-Z0-9]{12}\d{2})-([12])-(\d+)\/(\d{4})(?:-(\d+))?$/);
+  const match = scalarText(control)?.match(/^([A-Z0-9]{12}\d{2})-([123])-(\d+)\/(\d{4})(?:-(\d+))?$/);
   if (!match) return null;
   const [, cnpj, kind, sequence, ano, ataSequence] = match;
   const sequencial = unpadSequence(sequence);
@@ -141,9 +142,10 @@ export function controlDocument(control) {
     if (kind !== '1' || ata === '0') return null;
     return { type: 'ata', cnpj, ano, sequencial: ata, sequencial_compra: sequencial };
   }
-  return { type: kind === '2' ? 'contrato' : 'edital', cnpj, ano, sequencial };
+  return { type: kind === '3' ? 'irp' : kind === '2' ? 'contrato' : 'edital', cnpj, ano, sequencial };
 }
-const portalPath = type => (type === 'ata' ? 'atas' : type === 'contrato' ? 'contratos' : 'editais');
+const portalPath = type =>
+  type === 'irp' ? 'irp' : type === 'ata' ? 'atas' : type === 'contrato' ? 'contratos' : 'editais';
 const positive = value => typeof value === 'string' && value.length <= 256 && /^0*[1-9]\d*$/.test(value);
 const year = value => typeof value === 'string' && /^\d{4}$/.test(value);
 const differsSequence = (value, expected) => {
@@ -158,7 +160,7 @@ export function validDocumentIdentity(document, type = document.type) {
   const { cnpj, ano, sequencial, sequencial_compra } = document;
   if (type === 'pcaorgao') return isCnpj(cnpj) && year(ano) && (sequencial === undefined || positive(sequencial));
   return (
-    ['edital', 'ata', 'contrato'].includes(type) &&
+    ['edital', 'ata', 'contrato', 'irp'].includes(type) &&
     isCnpj(cnpj) &&
     year(ano) &&
     positive(sequencial) &&
@@ -185,7 +187,7 @@ function indexedDocumentIdentity(raw, url) {
   const document = ata ? { type, ...purchase, sequencial_compra } : { type, ...purchase };
   const control = controlDocument(raw.numero_controle_pncp);
   const route = url.match(
-    /^(https:\/\/pncp\.gov\.br\/app\/(?:editais|atas|contratos)\/[A-Z0-9]{12}\d{2}\/\d{4})((?:\/\d+){1,2})\/?(?=[?#]|$)/
+    /^(https:\/\/pncp\.gov\.br\/app\/(?:editais|atas|contratos|irp)\/[A-Z0-9]{12}\d{2}\/\d{4})((?:\/\d+){1,2})\/?(?=[?#]|$)/
   );
   const controlUrl = control && documentPortalLink(control);
   const routeUrl = route && route[1] + route[2].replace(/\/0+(?=\d)/g, '/');
@@ -242,6 +244,12 @@ function projectRow(raw, identify, includeRaw) {
     data_fim_vigencia: 'data_fim_vigencia'
   };
   if (['ata', 'contrato'].includes(raw.document_type)) Object.assign(mapping, { data_assinatura: 'data_assinatura' });
+  if (raw.document_type === 'irp')
+    Object.assign(mapping, {
+      prazo_manifestacao_interesse: 'prazo_manifestacao_interesse',
+      tipo_item_irp: 'tipo_item_irp',
+      tipo_nome: 'tipo_nome'
+    });
   if (raw.document_type === 'contrato')
     Object.assign(mapping, {
       tipo_contrato_nome: 'tipo_contrato_nome',
@@ -328,8 +336,14 @@ function projectRow(raw, identify, includeRaw) {
     result.valor_global = decimalText(raw.valor_global);
     if (document) result._identity = `pcaorgao:${document.cnpj}/${document.ano}`;
   }
-  if (raw.document_type === 'ata')
-    for (const field of ['cancelado', 'permite_adesao']) {
+  if (raw.document_type === 'irp') {
+    result.tipo_item_irp = irpItemType(result.tipo_item_irp);
+    result.prazo_manifestacao_interesse ||= result.data_fim_vigencia;
+  }
+  if (['ata', 'irp'].includes(raw.document_type))
+    for (const field of raw.document_type === 'irp'
+      ? ['cancelado', 'permite_adesao', 'exigencia_conteudo_nacional']
+      : ['cancelado', 'permite_adesao']) {
       assert(
         raw[field] == null || typeof raw[field] === 'boolean',
         'INVALID_UPSTREAM',

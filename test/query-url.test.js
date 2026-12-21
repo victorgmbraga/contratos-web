@@ -130,7 +130,7 @@ test('QUERY-URL-06: a busca textual aceita até 1.000 caracteres, como listas de
 
 test('QUERY-URL-05: entradas inválidas não viram valores falsos, zero ou busca sem filtros', () => {
   for (const search of [
-    '?tipos_documento=irp',
+    '?tipos_documento=outro',
     '?tipos_documento=contrato&srp=false',
     '?tipos_documento=ata&status=recebendo_proposta',
     '?q=' + 'a'.repeat(1001),

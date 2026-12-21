@@ -4,14 +4,23 @@ Este guia explica como pesquisar no [Contratos Web](https://contratos-web.net.br
 
 ## Escolher o tipo de documento
 
-O seletor ao lado da busca alterna entre quatro tipos:
+O seletor ao lado da busca alterna entre cinco tipos:
 
 - **Editais**: editais e avisos de contratações (licitações, dispensas e inexigibilidades);
 - **Atas**: atas de registro de preços;
 - **Contratos**: contratos e empenhos.
+- **IRP** reúne as intenções de registro de preços.
 - **PCA** reúne os planos de contratações anuais de cada órgão.
 
 Cada tipo tem colunas, filtros e ordenações próprios. Trocar o tipo reinicia os critérios.
+
+## Consultar uma intenção de registro de preços
+
+1. Selecione **IRP** e escolha **Prazo aberto** ou [abra a busca de IRPs com prazo aberto](https://contratos-web.net.br/?tipos_documento=irp&status=vigente). Use os filtros de **Prazo de manifestação** para delimitar o período. O prazo indica até quando outros órgãos podem manifestar interesse.
+2. Para filtrar por município, digite ao menos três caracteres e escolha uma sugestão do PNCP. Em IRPs, o portal usa identificadores próprios de município.
+3. Abra o resultado para conferir os detalhes, os itens e os arquivos. A aba **Histórico** consulta o PNCP ao ser aberta e pode levar mais de um minuto. Você pode consultar as outras abas enquanto aguarda.
+
+O CSV traz uma linha por IRP. Para obter itens, links dos arquivos e eventos, escolha **Exportação completa**. Como a coleta do histórico pode demorar, delimite a busca e confira os avisos no JSON.
 
 ## Consultar um plano de contratações anual
 
@@ -60,10 +69,10 @@ Não há como restringir a busca a um desses campos. A lista do tipo selecionado
 O botão **Filtros** abre o modal com todos os filtros compatíveis com o tipo:
 
 - **Principais** reúne os mais usados: período de publicação, início do recebimento de propostas (editais) ou da vigência (atas e contratos), UF, município, órgão, modalidade, situação, faixas de valor e fornecedor (conforme o tipo).
-- **Status temporal** dos editais: recebendo propostas, em julgamento (propostas encerradas), encerradas ou todos; de atas e contratos: vigentes, não vigentes ou todos.
+- **Status temporal** dos editais: recebendo propostas, em julgamento (propostas encerradas), encerradas ou todos; de atas e contratos: vigentes, não vigentes ou todos. Em IRPs, escolha prazo aberto, prazo encerrado ou todos.
 - **Buscar filtro pelo nome** encontra rapidamente um filtro específico, por exemplo "valor" ou "homologação".
 - Campos de lista abrem opções pesquisáveis.
-- **Município** e **Município do fornecedor** usam a relação oficial do IBGE: ao abrir, mostram as capitais (ou os municípios das UFs já escolhidas) e filtram a partir da primeira letra, sem acento e com a UF no nome (por exemplo `Bom Jesus/PI`). Digitar a UF junto, como "bom jesus pi", também funciona.
+- Fora da pesquisa de IRPs, **Município** e **Município do fornecedor** usam a relação oficial do IBGE: ao abrir, mostram as capitais (ou os municípios das UFs já escolhidas) e filtram a partir da primeira letra, sem acento e com a UF no nome (por exemplo `Bom Jesus/PI`). Digitar a UF junto, como "bom jesus pi", também funciona.
 - Órgão, unidade, fornecedor, fonte/plataforma, partes envolvidas e os campos sub-rogados dependem da busca do PNCP, que exige ao menos três caracteres. Antes disso, a lista mostra as opções **usadas recentemente** neste navegador.
 - Datas e valores com **mínimo**/**máximo** ou **a partir de**/**até** formam intervalos; preencha só um lado para limitar apenas esse lado.
 - Números seguem o padrão brasileiro: vírgula para decimais e ponto apenas para separar milhares. Valores em reais aparecem como `R$ 1.000,50`, percentuais aceitam só dígitos, vírgula e `%` (por exemplo `5,25%`) e quantidades usam vírgula (`1.500,5`). Um número com ponto no lugar da vírgula, como `1000.50`, é indicado como inválido e impede aplicar os filtros até ser corrigido.

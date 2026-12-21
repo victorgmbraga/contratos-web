@@ -56,7 +56,7 @@
   {
     "name": "unidades",
     "format": "lista de IDs",
-    "context": "E C A",
+    "context": "E C A I",
     "description": "IDs das unidades administrativas. Use id, não codigo, UASG ou nome."
   },
   {
@@ -74,13 +74,13 @@
   {
     "name": "ufs",
     "format": "lista",
-    "context": "E C A",
+    "context": "E C A I",
     "description": "Siglas das unidades da Federação, por exemplo DF|GO."
   },
   {
     "name": "municipios",
     "format": "lista de IDs",
-    "context": "E C A",
+    "context": "E C A I",
     "description": "IDs municipais retornados pelo serviço para o tipo consultado. Foram observados IDs internos e códigos IBGE em diferentes tipos; não presuma equivalência."
   },
   {
@@ -116,13 +116,13 @@
   {
     "name": "modalidades",
     "format": "lista de IDs",
-    "context": "E C A",
+    "context": "E C A I",
     "description": "Modalidades de contratação. Exemplo: 6 para Pregão Eletrônico e 8 para Dispensa."
   },
   {
     "name": "tipos",
     "format": "lista de IDs",
-    "context": "E C A",
+    "context": "E C A I",
     "description": "Instrumentos convocatórios da contratação. Não confundir com tipos_documento ou tipos_contrato."
   },
   {
@@ -146,7 +146,7 @@
   {
     "name": "situacoes",
     "format": "lista de IDs",
-    "context": "E C",
+    "context": "E C I",
     "description": "Situação administrativa da contratação vinculada: 1 Divulgada, 2 Revogada, 3 Anulada, 4 Suspensa. Não é o parâmetro status."
   },
   {
@@ -212,8 +212,8 @@
   {
     "name": "exigencia_conteudo_nacional",
     "format": "booleano",
-    "context": "E",
-    "description": "Exigência de conteúdo nacional no item da contratação."
+    "context": "E I",
+    "description": "Exigência de conteúdo nacional no item da contratação ou da IRP."
   },
   {
     "name": "possui_emenda_parlamentar",
@@ -224,8 +224,8 @@
   {
     "name": "permite_adesao",
     "format": "booleano",
-    "context": "A",
-    "description": "Indicação de permissão de adesão informada na ata."
+    "context": "A I",
+    "description": "Indicação de permissão de adesão informada na ata ou na IRP."
   },
   {
     "name": "tipos_margens_preferencia",
@@ -278,13 +278,13 @@
   {
     "name": "data_publicacao_inicio",
     "format": "data",
-    "context": "E C A",
+    "context": "E C A I",
     "description": "Limite inicial da data de publicação no PNCP."
   },
   {
     "name": "data_publicacao_fim",
     "format": "data",
-    "context": "E C A",
+    "context": "E C A I",
     "description": "Limite final da data de publicação no PNCP."
   },
   {
@@ -302,14 +302,14 @@
   {
     "name": "data_fim_vigencia_inicio",
     "format": "data",
-    "context": "C A",
-    "description": "Limite inferior aplicado à data de fim da vigência do contrato ou da ata."
+    "context": "C A I",
+    "description": "Limite inferior aplicado à data de fim da vigência do contrato ou da ata, ou ao prazo de manifestação da IRP."
   },
   {
     "name": "data_fim_vigencia_fim",
     "format": "data",
-    "context": "C A",
-    "description": "Limite superior aplicado à data de fim da vigência do contrato ou da ata."
+    "context": "C A I",
+    "description": "Limite superior aplicado à data de fim da vigência do contrato ou da ata, ou ao prazo de manifestação da IRP."
   },
   {
     "name": "data_assinatura_inicio",

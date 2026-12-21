@@ -64,6 +64,7 @@ export const columns = [
 ];
 export const reserved = ['tipos_documento', 'q', 'status', 'ordenacao', 'pagina', 'tam_pagina', 'total'];
 export const documentStatuses = {
+  irp: ['todos', 'vigente', 'nao_vigente'],
   pcaorgao: ['todos'],
   edital: ['todos', 'recebendo_proposta', 'propostas_encerradas', 'encerradas'],
   ata: ['todos', 'vigente', 'nao_vigente'],
@@ -72,6 +73,7 @@ export const documentStatuses = {
 // Opções por documento do portal PNCP: ResultPanel.setOrder/setTabsMissingData.
 const commonOrders = ['-data', 'data', 'relevancia'];
 export const documentOrders = {
+  irp: [...commonOrders, 'numero_controle_pncp'],
   pcaorgao: [...commonOrders],
   edital: [...commonOrders, 'numero_controle_pncp', '-valor_total_estimado'],
   ata: [...commonOrders],
@@ -91,7 +93,8 @@ export const documentNames = {
   edital: { singular: 'edital', plural: 'editais', label: 'Editais e Avisos de Contratações' },
   ata: { singular: 'ata', plural: 'atas', label: 'Atas de Registro de Preços' },
   contrato: { singular: 'contrato', plural: 'contratos', label: 'Contratos' },
-  pcaorgao: { singular: 'plano', plural: 'planos', label: 'Planos de Contratações Anuais (PCA)' }
+  pcaorgao: { singular: 'plano', plural: 'planos', label: 'Planos de Contratações Anuais (PCA)' },
+  irp: { singular: 'IRP', plural: 'IRPs', label: 'Intenções de Registro de Preços (IRP)' }
 };
 const commonColumns = columns.filter(
   c =>
@@ -168,7 +171,29 @@ const pcaColumns = [
     ['id', 'tipo_documento', 'orgao_entidade_esfera_id', 'orgao_entidade_poder_id', 'url_pncp'].includes(c.field)
   )
 ];
-const documentColumns = { edital: columns, ata: ataColumns, contrato: contractColumns, pcaorgao: pcaColumns };
+const irpColumns = [
+  ...commonColumns.filter(c => !['link_sistema_origem', 'url_pncp'].includes(c.field)),
+  column('prazo_manifestacao_interesse', 'Prazo de manifestação', 'datetime', {
+    visible: true,
+    width: 250,
+    native_range: ['data_fim_vigencia_inicio', 'data_fim_vigencia_fim']
+  }),
+  column('tipo_item_irp', 'Tipo de item', 'text', { visible: true, width: 150 }),
+  column('modalidade_nome', 'Modalidade', 'text', { visible: true, width: 195, domain: 'modalidades' }),
+  column('tipo_nome', 'Instrumento convocatório', 'text', { domain: 'tipos' }),
+  column('situacao_compra_nome_pncp', 'Situação', 'text', { domain: 'situacoes' }),
+  column('permite_adesao', 'Permite adesão', 'boolean'),
+  column('exigencia_conteudo_nacional', 'Exigência de conteúdo nacional', 'boolean'),
+  column('cancelado', 'Cancelada', 'boolean'),
+  column('url_pncp', 'Link PNCP')
+];
+const documentColumns = {
+  irp: irpColumns,
+  edital: columns,
+  ata: ataColumns,
+  contrato: contractColumns,
+  pcaorgao: pcaColumns
+};
 export const columnsFor = type => documentColumns[type];
 // Implementation availability and sampled live evidence are separate metadata.
 export const documentaryEnabled = [
@@ -315,10 +340,12 @@ export function schema(config) {
     source: 'pncp',
     api_version: '2.0',
     live: true,
-    document_types: [
-      ...Object.entries(documentNames).map(([id, names]) => ({ id, name: names.label, ...names, enabled: true })),
-      { id: 'irp', enabled: false, reason: 'Projeção ainda não implementada.' }
-    ],
+    document_types: Object.entries(documentNames).map(([id, names]) => ({
+      id,
+      name: names.label,
+      ...names,
+      enabled: true
+    })),
     columns,
     columns_by_document: documentColumns,
     capabilities: capabilities(config),

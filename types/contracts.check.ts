@@ -4,7 +4,7 @@ import type { ColumnLayout, SearchQuery, SearchResult, DetailSelection } from '.
 declare const query: SearchQuery;
 // @ts-expect-error IDs de domínio são strings, nunca objetos arbitrários.
 query.pncp_filters.ufs = [{ id: 'SP' }];
-// @ts-expect-error Apenas os quatro tipos documentais são aceitos.
+// @ts-expect-error Apenas os cinco tipos documentais são aceitos.
 query.document_type = 'outro';
 declare const layout: ColumnLayout;
 // @ts-expect-error Visibilidade é obrigatória e não pode ser nula.

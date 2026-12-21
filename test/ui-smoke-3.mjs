@@ -128,8 +128,19 @@ try {
     'Editais e Avisos de Contratações',
     'Atas de Registro de Preços',
     'Contratos',
+    'Intenções de Registro de Preços (IRP)',
     'Planos de Contratações Anuais (PCA)'
   ]);
+  await page.locator('#document-type').selectOption('irp');
+  await page.waitForFunction(() => document.querySelector('#result-title').textContent === '1 IRP');
+  assert.equal(await assertFilterCatalog('irp'), 16);
+  assert.match(await page.locator('.results-row').first().innerText(), /09\/11\/2026 17:30/);
+  await openAllFilters(page);
+  await selectFilterOptions('municipios', '3341');
+  await page.locator('#apply-filters').click();
+  await page.waitForURL(url => url.searchParams.get('municipios') === '3341');
+  await page.waitForFunction(() => document.querySelector('#result-title').textContent === '1 IRP');
+  check('IRP mostra prazo de manifestação e filtra pelo município do PNCP');
   await page.locator('#document-type').selectOption('pcaorgao');
   await page.waitForFunction(() => document.querySelector('#result-title').textContent === '1 plano');
   assert.equal(await assertFilterCatalog('pcaorgao'), 4);
@@ -139,7 +150,7 @@ try {
   await page.waitForFunction(() => document.querySelector('#result-title').textContent === '24 atas');
   assert(await page.locator('.results-col[data-field="cancelado"]').isVisible());
   assert.equal(await page.locator('.results-col[data-field="valor_global"]').count(), 0);
-  check('Os quatro tipos estão disponíveis e atas apresentam colunas próprias');
+  check('Os cinco tipos estão disponíveis e atas apresentam colunas próprias');
   const ataRequests = [];
   const observeAta = r => {
     if (['documentDetails', 'documentRelated'].includes(r.method) && r.payload.document.type === 'ata')

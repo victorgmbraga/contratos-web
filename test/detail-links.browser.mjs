@@ -39,6 +39,24 @@ const waitTab = tab =>
 const calls = method => requests.filter(message => message.method === method).length;
 
 try {
+  await page.goto(base + '?detalhe=irp/00000000000000/2026/3&aba=itens');
+  await waitTab('itens');
+  await page.locator('#detail-tab-arquivos[data-state=loaded]').waitFor();
+  assert.equal(await page.locator('#detail-tab-historico').getAttribute('data-state'), 'deferred');
+  assert.equal(calls('details'), 0);
+  await page.getByRole('button', { name: 'Próxima página de Itens', exact: true }).click();
+  await page.getByText('Caderno escolar 11', { exact: true }).waitFor();
+  await page.locator('#detail-tab-arquivos').click();
+  assert.match(
+    await page.locator('#detail-panel-arquivos a').first().getAttribute('href'),
+    /irp\/2026\/3\/arquivos\/1/
+  );
+  await page.locator('#detail-tab-historico').click();
+  await waitLoaded();
+  assert.match(await page.locator('#detail-panel-historico').innerText(), /Item 1/);
+  await page.locator('#detail-tab-detalhes').click();
+  assert.match(await page.locator('#detail-panel-detalhes').innerText(), /17:30 \(horário de Brasília\)/);
+  console.log('PASS IRP com prazo, itens, arquivos e histórico sob demanda');
   await page.goto(base + '?tipos_documento=pcaorgao');
   await page.locator('.results-row button').filter({ hasText: 'PCA 2026' }).first().click();
   await waitLoaded();

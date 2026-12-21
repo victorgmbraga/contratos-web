@@ -10,7 +10,7 @@ export function validateDocumentType(type) {
   assert(
     Object.hasOwn(documentStatuses, type),
     'DOCUMENT_TYPE_UNAVAILABLE',
-    'Escolha edital, ata, contrato ou PCA.',
+    'Escolha edital, ata, contrato, PCA ou IRP.',
     409
   );
   return type;
@@ -277,7 +277,7 @@ function validateQueryWith(input, caps, statuses, orders, maxQueryText, defaultS
   assert(
     typeof q.document_type === 'string' && Object.hasOwn(statuses, q.document_type),
     'DOCUMENT_TYPE_UNAVAILABLE',
-    'Escolha editais (edital), atas (ata), contratos (contrato) ou planos (pcaorgao).',
+    'Escolha editais (edital), atas (ata), contratos (contrato), planos (pcaorgao) ou intenções (irp).',
     409
   );
   assert(

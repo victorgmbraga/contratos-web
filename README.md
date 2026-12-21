@@ -1,12 +1,13 @@
 # Contratos Web
 
-Aplicação para pesquisar editais e avisos de contratações, atas de registro de preços, contratos públicos e planos de contratações anuais (PCA) no Portal Nacional de Contratações Públicas (PNCP). Executa inteiramente no navegador e consulta diretamente as APIs do PNCP.
+Aplicação para pesquisar editais e avisos de contratações, atas de registro de preços, contratos públicos, intenções de registro de preços (IRP) e planos de contratações anuais (PCA) no Portal Nacional de Contratações Públicas (PNCP). Executa inteiramente no navegador e consulta diretamente as APIs do PNCP.
 
 Use o [site publicado](https://contratos-web.net.br/) ou baixe [contratos-web.html](https://github.com/victorgmbraga/contratos-web/releases/latest/download/contratos-web.html) e abra o arquivo no navegador. As consultas ao PNCP exigem internet.
 
 ## Funcionalidades
 
 - Busca por texto, filtros e ordenações compatíveis com cada tipo de documento.
+- [Intenções de Registro de Preços com prazo aberto](https://contratos-web.net.br/?tipos_documento=irp&status=vigente), com prazo de manifestação, itens, arquivos e histórico.
 - [Planos de Contratações Anuais](https://contratos-web.net.br/?tipos_documento=pcaorgao) por órgão e exercício, com valores por categoria, unidades e itens planejados.
 - Consulta de detalhes com todos os campos do registro, itens, arquivos, registros vinculados e histórico dos documentos.
 - Resultados paginados, tabela com colunas personalizáveis (visibilidade, ordem e largura persistidas por tipo) e cartões para dispositivos móveis.

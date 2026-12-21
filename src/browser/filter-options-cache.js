@@ -409,8 +409,10 @@ export function createFilterOptionsCache(
   }
   async function preload() {
     const documents = schema.document_types.filter(document => document.enabled);
-    // O PCA tem milhares de órgãos. Carregue suas opções somente ao usar os filtros do plano.
-    const requests = documents.filter(document => document.id !== 'pcaorgao').map(document => ({ type: document.id }));
+    // Carregue as opções de PCA e IRP sob demanda para evitar chamadas extras na inicialização.
+    const requests = documents
+      .filter(document => !['pcaorgao', 'irp'].includes(document.id))
+      .map(document => ({ type: document.id }));
     for (const cap of schema.capabilities.filter(
       cap => cap.domain && !cap.reserved && ['catalog', 'reference'].includes(cap.domain_source)
     )) {

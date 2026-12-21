@@ -573,12 +573,81 @@ export const demoPlan = {
   valor_global: '110.00',
   item_url: '/pca/00000000000000/2026'
 };
+export const demoIrp = {
+  document_type: 'irp',
+  id: 'irp1',
+  title: 'IRP 005/2026',
+  description: 'Registro de preços de cadernos',
+  orgao_cnpj: '00000000000000',
+  orgao_nome: 'Prefeitura de Exemplo',
+  ano: '2026',
+  numero_sequencial: '3',
+  numero_controle_pncp: '00000000000000-3-000003/2026',
+  item_url: '/irp/00000000000000/2026/3',
+  data_publicacao_pncp: '2026-10-01T10:00:00',
+  prazo_manifestacao_interesse: '2026-11-09T17:30',
+  data_fim_vigencia: '2026-11-09T17:30',
+  tipo_item_irp: 'M',
+  permite_adesao: false,
+  cancelado: false,
+  municipio_id: '3341',
+  municipio_nome: 'Birigui',
+  uf: 'SP'
+};
 export function demoFetch(url) {
   const u = new URL(url),
     p = u.searchParams;
   let result;
   const catalog = u.pathname.split('/').at(-1);
-  if (u.pathname.startsWith('/api/pncp/v1/orgaos/00000000000000/pca/2026/')) {
+  const irpPath = '/api/pncp/v1/orgaos/00000000000000/irp/2026/3';
+  if (u.pathname === irpPath || u.pathname.startsWith(irpPath + '/')) {
+    const page = Number(p.get('pagina')),
+      size = Number(p.get('tamanhoPagina'));
+    result = {
+      '': {
+        numeroControlePNCP: demoIrp.numero_controle_pncp,
+        sequencialIrp: 3,
+        anoIrp: 2026,
+        numeroIrp: '005',
+        orgaoEntidade: { cnpj: demoIrp.orgao_cnpj, razaoSocial: demoIrp.orgao_nome },
+        objetoIrp: demoIrp.description,
+        dataHoraFinalManifestacaoInteresse: demoIrp.prazo_manifestacao_interesse + ':00',
+        quantidadeItens: 11,
+        indicadorPossibilidadeAdesao: false
+      },
+      '/itens/quantidade': 11,
+      '/itens': Array.from({ length: 11 }, (_, i) => ({
+        numeroItem: i + 1,
+        descricao: 'Caderno escolar ' + (i + 1),
+        materialOuServico: 'M',
+        unidadeFornecimento: 'UN',
+        indicadorValorSigiloso: i === 0,
+        valorUnitarioEstimado: '15.3500'
+      })).slice((page - 1) * size, page * size),
+      '/arquivos/quantidade': 1,
+      '/arquivos': [
+        {
+          sequencialDocumento: 1,
+          titulo: 'Aviso da IRP',
+          numeroControleIrp: demoIrp.numero_controle_pncp,
+          cnpjOrgaoGerenciadorIrp: demoIrp.orgao_cnpj,
+          sequencialIrp: 3,
+          urlDownload: 'https://pncp.gov.br' + irpPath + '/arquivos/1'
+        }
+      ],
+      '/historico/quantidade': 1,
+      '/historico': [
+        {
+          irpAno: 2026,
+          irpSequencial: 3,
+          irpOrgaoCnpj: demoIrp.orgao_cnpj,
+          itemNumero: 1,
+          tipoLogManutencaoNome: 'Inclusão',
+          categoriaLogManutencaoNome: 'Item de IRP'
+        }
+      ]
+    }[u.pathname.slice(irpPath.length)];
+  } else if (u.pathname.startsWith('/api/pncp/v1/orgaos/00000000000000/pca/2026/')) {
     const page = Number(p.get('pagina')),
       size = Number(p.get('tamanhoPagina'));
     result = {
@@ -604,6 +673,7 @@ export function demoFetch(url) {
     result = {
       filters: {
         ...filters,
+        ...(p.get('tipos_documento') === 'irp' ? { municipios: [{ id: '3341', nome: 'Birigui' }] } : {}),
         amparos_legais: p.has('normativos_base')
           ? filters.amparos_legais.filter(o => p.get('normativos_base').split('|').includes(o.normativo))
           : filters.amparos_legais
@@ -713,7 +783,7 @@ export function demoFetch(url) {
     result = (demoItems[index] || []).slice((page - 1) * size, page * size);
   } else {
     let docs =
-      { edital: demoDocuments, ata: demoAtas, contrato: demoContracts, pcaorgao: [demoPlan] }[
+      { edital: demoDocuments, ata: demoAtas, contrato: demoContracts, pcaorgao: [demoPlan], irp: [demoIrp] }[
         p.get('tipos_documento')
       ] || demoDocuments;
     // Contract status is simulated at the dataset's fixed reference date.

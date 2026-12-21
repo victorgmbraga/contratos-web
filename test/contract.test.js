@@ -32,7 +32,7 @@ test('HTTP-03: desconhecidos, reservados, tipos documentais e status rejeitados 
     query({ pncp_filters: { foo: 1 } }),
     query({ pncp_filters: { total: true } }),
     query({ pncp_filters: { permite_adesao: 'true' } }),
-    query({ document_type: 'irp' })
+    query({ document_type: 'outro' })
   ])
     await assert.rejects(s.service.execute(input), error => error.status === 400 || error.status === 409);
   assert.equal(s.requests.length, 0);

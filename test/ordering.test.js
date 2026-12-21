@@ -7,6 +7,7 @@ import { config, document, service, query, csvBytes } from './helpers.js';
 
 // Opções oferecidas por ResultPanel.setOrder no portal oficial do PNCP.
 const expected = {
+  irp: ['-data', 'data', 'relevancia', 'numero_controle_pncp'],
   pcaorgao: ['-data', 'data', 'relevancia'],
   edital: ['-data', 'data', 'relevancia', 'numero_controle_pncp', '-valor_total_estimado'],
   ata: ['-data', 'data', 'relevancia'],

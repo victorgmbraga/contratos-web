@@ -65,7 +65,7 @@ export function createDetailsPanel({
     const control =
       cnpj +
       '-' +
-      (type === 'contrato' ? '2' : '1') +
+      (type === 'irp' ? '3' : type === 'contrato' ? '2' : '1') +
       '-' +
       String(type === 'ata' ? sequencial_compra : sequencial).padStart(6, '0') +
       '/' +
@@ -248,6 +248,12 @@ export function createDetailsPanel({
   // Campos principais de cada tipo, nas chaves da busca indexada, do esquema e da API nativa.
   // Aparecem na aba Detalhes logo após Controle PNCP, documentos de origem, Fonte e Processo eletrônico, sem destaque de peso de fonte.
   const HIGHLIGHT_FIELDS = {
+    irp: [
+      ['prazo_manifestacao_interesse', 'dataHoraFinalManifestacaoInteresse'],
+      ['orgao_cnpj', 'orgaoEntidade.cnpj'],
+      ['situacaoIrpNome'],
+      ['quantidadeItens']
+    ],
     edital: [
       ['orgao_cnpj', 'orgaoEntidade.cnpj'],
       ['situacao_nome', 'situacao_compra_nome_pncp', 'situacaoCompraNome'],
@@ -275,10 +281,10 @@ export function createDetailsPanel({
     ['numero_controle_pncp_compra', 'numeroControlePncpCompra'],
     ['numero_controle_pncp_ata', 'numeroControlePncpAta'],
     { keys: ['usuario_nome', 'usuarioNome'], title: 'Fonte' },
-    ['link_processo_eletronico', 'linkProcessoEletronico']
+    ['link_processo_eletronico', 'linkProcessoEletronico', 'urlProcessoEletronico']
   ];
   // Prazos de propostas na busca indexada e na API nativa. A vigência indexada só tem horário em editais.
-  const proposalDeadline = /(?:_vigencia|propostas?)$/i;
+  const proposalDeadline = /(?:_vigencia|propostas?|manifestacao_?interesse)$/i;
   function prioritizeFields(kind, fields) {
     const highlighted = [];
     for (const entry of [...LEADING_FIELDS, ...(HIGHLIGHT_FIELDS[kind] || [])]) {
@@ -393,7 +399,13 @@ export function createDetailsPanel({
       try {
         const requestSignal = AbortSignal.any([signal, controller.signal]);
         const result = await schedule(async () => {
-          setLoadStatus(status, 'Consultando o PNCP…', loaded);
+          setLoadStatus(
+            status,
+            doc.tipo_documento === 'irp' && resource === 'historico'
+              ? 'Consultando o histórico da IRP no PNCP… A consulta pode levar mais de um minuto.'
+              : 'Consultando o PNCP…',
+            loaded
+          );
           return service.call(
             'documentRelated',
             {
@@ -782,37 +794,45 @@ export function createDetailsPanel({
         ? ['ano', 'orgao_nome', 'orgao_cnpj', 'valor_global', 'data_atualizacao_pncp', 'data_publicacao_pncp']
         : [
             ...common,
-            ...(kind === 'edital'
+            ...(kind === 'irp'
               ? [
+                  'prazo_manifestacao_interesse',
+                  'tipo_item_irp',
                   'modalidade_nome',
-                  'situacao_compra_nome_pncp',
                   'data_publicacao_pncp',
-                  'data_atualizacao_pncp',
-                  'valor_total_estimado',
-                  'valor_total_homologado'
+                  'permite_adesao'
                 ]
-              : kind === 'ata'
+              : kind === 'edital'
                 ? [
                     'modalidade_nome',
+                    'situacao_compra_nome_pncp',
                     'data_publicacao_pncp',
                     'data_atualizacao_pncp',
-                    'data_assinatura',
-                    'data_inicio_vigencia',
-                    'data_fim_vigencia',
-                    'cancelado',
-                    'permite_adesao'
+                    'valor_total_estimado',
+                    'valor_total_homologado'
                   ]
-                : [
-                    'tipo_contrato_nome',
-                    'fornecedor_nome',
-                    'fornecedor_ni',
-                    'valor_global',
-                    'data_assinatura',
-                    'data_inicio_vigencia',
-                    'data_fim_vigencia',
-                    'data_publicacao_pncp',
-                    'data_atualizacao_pncp'
-                  ])
+                : kind === 'ata'
+                  ? [
+                      'modalidade_nome',
+                      'data_publicacao_pncp',
+                      'data_atualizacao_pncp',
+                      'data_assinatura',
+                      'data_inicio_vigencia',
+                      'data_fim_vigencia',
+                      'cancelado',
+                      'permite_adesao'
+                    ]
+                  : [
+                      'tipo_contrato_nome',
+                      'fornecedor_nome',
+                      'fornecedor_ni',
+                      'valor_global',
+                      'data_assinatura',
+                      'data_inicio_vigencia',
+                      'data_fim_vigencia',
+                      'data_publicacao_pncp',
+                      'data_atualizacao_pncp'
+                    ])
           ];
     const schemaFields = source =>
       joinOrganizationFields(
@@ -1138,6 +1158,11 @@ export function createDetailsPanel({
       }
     }
     const sections = {
+      irp: [
+        ['itens', 'Itens'],
+        ['arquivos', 'Arquivos'],
+        ['historico', 'Histórico']
+      ],
       pcaorgao: identity?.sequencial
         ? [['itens', 'Itens planejados']]
         : [
@@ -1196,6 +1221,8 @@ export function createDetailsPanel({
       ordered = [];
     for (const resource of priority) {
       const entry = loads.find(item => item.resource === resource);
+      // O histórico de IRP pode levar mais de um minuto, mesmo com poucos eventos.
+      if (kind === 'irp' && resource === 'historico' && tab !== resource) continue;
       if (entry && !seen.has(entry)) {
         seen.add(entry);
         ordered.push(entry);

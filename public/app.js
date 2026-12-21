@@ -515,13 +515,15 @@ export function createApplicationUI(
     const fields = el('dl', undefined, 'result-card-values'),
       kind = doc.tipo_documento;
     const names =
-      kind === 'pcaorgao'
-        ? ['valor_global', 'data_atualizacao_pncp']
-        : kind === 'edital'
-          ? ['valor_total_estimado', 'data_publicacao_pncp']
-          : kind === 'contrato'
-            ? ['valor_global', 'data_inicio_vigencia']
-            : ['data_inicio_vigencia', 'data_fim_vigencia'];
+      kind === 'irp'
+        ? ['prazo_manifestacao_interesse', 'tipo_item_irp']
+        : kind === 'pcaorgao'
+          ? ['valor_global', 'data_atualizacao_pncp']
+          : kind === 'edital'
+            ? ['valor_total_estimado', 'data_publicacao_pncp']
+            : kind === 'contrato'
+              ? ['valor_global', 'data_inicio_vigencia']
+              : ['data_inicio_vigencia', 'data_fim_vigencia'];
     for (const name of names) {
       const column = state.schema.columns_by_document[kind].find(column => column.field === name),
         pair = el('div'),

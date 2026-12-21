@@ -9,7 +9,7 @@
     <title>Contratos Web</title>
     <meta
       name="description"
-      content="Pesquise editais, atas, contratos e planos de contratações anuais (PCA) diretamente no PNCP, consulte detalhes e exporte resultados em CSV ou JSON."
+      content="Pesquise editais, atas, contratos, intenções de registro de preços (IRP) e planos anuais (PCA) diretamente no PNCP, consulte detalhes e exporte resultados em CSV ou JSON."
     />
     <link rel="canonical" href="https://contratos-web.net.br/" />
     <meta name="robots" content="index, follow" />
@@ -19,7 +19,7 @@
     <meta property="og:title" content="Contratos Web" />
     <meta
       property="og:description"
-      content="Pesquise editais, atas, contratos e planos de contratações anuais (PCA) diretamente no PNCP, consulte detalhes e exporte resultados em CSV ou JSON."
+      content="Pesquise editais, atas, contratos, intenções de registro de preços (IRP) e planos anuais (PCA) diretamente no PNCP, consulte detalhes e exporte resultados em CSV ou JSON."
     />
     <meta property="og:url" content="https://contratos-web.net.br/" />
     <meta property="og:image" content="https://contratos-web.net.br/og-image.png" />
@@ -34,7 +34,7 @@
     <meta name="twitter:title" content="Contratos Web" />
     <meta
       name="twitter:description"
-      content="Pesquise editais, atas, contratos e planos de contratações anuais (PCA) diretamente no PNCP, consulte detalhes e exporte resultados em CSV ou JSON."
+      content="Pesquise editais, atas, contratos, intenções de registro de preços (IRP) e planos anuais (PCA) diretamente no PNCP, consulte detalhes e exporte resultados em CSV ou JSON."
     />
     <meta name="twitter:image" content="https://contratos-web.net.br/og-image.png" />
     <meta
@@ -208,6 +208,7 @@
                 <option value="edital" data-closed-label="Editais">Editais e Avisos de Contratações</option>
                 <option value="ata" data-closed-label="Atas">Atas de Registro de Preços</option>
                 <option value="contrato">Contratos</option>
+                <option value="irp" data-closed-label="IRP">Intenções de Registro de Preços (IRP)</option>
                 <option value="pcaorgao" data-closed-label="PCA">Planos de Contratações Anuais (PCA)</option>
               </select></label
             ><label class="order-label"
@@ -346,6 +347,12 @@
                   <li>CNPJ ou nome do órgão/entidade das partes envolvidas</li>
                   <li>Código ou nome da unidade das partes envolvidas</li>
                 </ul>
+              </div>
+              <div data-search-fields="irp" hidden>
+                <p>
+                  Pesquise pelo objeto ou pelo órgão. Selecione <strong>Prazo aberto</strong> para consultar intenções
+                  que ainda recebem manifestações de interesse.
+                </p>
               </div>
               <div data-search-fields="pcaorgao" hidden>
                 <p>

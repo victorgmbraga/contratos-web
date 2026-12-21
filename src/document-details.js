@@ -1,5 +1,6 @@
 import {
   scalarText,
+  irpItemType,
   decimalText,
   plain,
   safeLink,
@@ -25,6 +26,7 @@ export function resourcesFor(document) {
   return document.type === 'pcaorgao' && document.sequencial ? ['itens'] : documentResources[document.type];
 }
 export const documentResources = {
+  irp: ['itens', 'arquivos', 'historico'],
   pcaorgao: ['unidades', 'categorias'],
   edital: ['arquivos', 'atas', 'contratos', 'historico'],
   ata: ['partesenvolvidas', 'contratos', 'arquivos', 'historico'],
@@ -37,6 +39,7 @@ export function nativeDocumentPath(document, base) {
     'INVALID_DOCUMENT_IDENTITY',
     'Identificadores originais do documento inválidos.'
   );
+  if (type === 'irp') return `${base}/orgaos/${cnpj}/irp/${ano}/${sequencial}`;
   if (type === 'pcaorgao') return `${base}/orgaos/${cnpj}/pca/${ano}${sequencial ? '/' + sequencial : ''}`;
   return `${base}/orgaos/${cnpj}/${type === 'contrato' ? 'contratos' : 'compras'}/${ano}/${type === 'ata' ? `${sequencial_compra}/atas/` : ''}${sequencial}`;
 }
@@ -400,6 +403,44 @@ const dates = [
   field('usuarioNome', 'Sistema publicador')
 ];
 const definitions = {
+  irp: [
+    ...organizationFields,
+    field('situacaoIrpNome', 'Situação'),
+    field('processo', 'Processo'),
+    field('dataHoraFinalManifestacaoInteresse', 'Prazo de manifestação', 'datetime'),
+    field('quantidadeItens', 'Itens'),
+    field('indicadorPossibilidadeAdesao', 'Permite adesão', 'boolean'),
+    field('modalidadeNome', 'Modalidade'),
+    field('modoDisputaNome', 'Modo de disputa'),
+    field('tipoInstrumentoConvocatorioNome', 'Instrumento convocatório'),
+    field('amparoLegalNome', 'Amparo legal'),
+    field('dataPublicacaoPncp', 'Publicação', 'date'),
+    field('dataAtualizacao', 'Atualização', 'datetime'),
+    field('dataCancelamento', 'Cancelamento', 'datetime'),
+    field('motivoCancelamento', 'Motivo do cancelamento'),
+    field('usuarioNome', 'Fonte'),
+    field('urlProcessoEletronico', 'Processo eletrônico', 'link'),
+    field('informacaoComplementar', 'Informações complementares')
+  ],
+  itemIrp: [
+    field('descricao', 'Descrição'),
+    field('materialOuServico', 'Tipo de item'),
+    field('categoriaItemNome', 'Categoria'),
+    field('unidadeFornecimento', 'Unidade de fornecimento'),
+    field('valorUnitarioEstimado', 'Valor unitário estimado', 'decimal'),
+    field('indicadorValorSigiloso', 'Valor sigiloso', 'boolean'),
+    field('criterioJulgamentoNome', 'Critério de julgamento'),
+    field('exigenciaConteudoNacional', 'Exigência de conteúdo nacional', 'boolean'),
+    field('aplicabilidadeMargemPreferencia', 'Margem de preferência', 'boolean'),
+    field('catalogoNome', 'Catálogo'),
+    field('catalogoUrl', 'Link do catálogo', 'link'),
+    field('codigoItemCatalogo', 'Código do item'),
+    field('codigoGtin', 'GTIN'),
+    field('codigoNcmNbs', 'Código NCM/NBS'),
+    field('descricaoNcmNbs', 'Descrição NCM/NBS'),
+    field('informacaoComplementar', 'Informações complementares'),
+    field('dataInclusao', 'Inclusão', 'date')
+  ],
   pcaorgao: [
     field('anoPca', 'Exercício'),
     field('razaoSocial', 'Órgão'),
@@ -679,6 +720,10 @@ export function recordFields(kind, record) {
       }
     ];
   });
+  if (kind === 'irp') {
+    promoteSource(fields, 'usuarioNome', safeLink(record.urlPlataformaOrigem));
+    promoteElectronicProcess(fields, 'urlProcessoEletronico');
+  }
   if (kind === 'edital') {
     fields.push(...nativeExtraFields(record, new Set(definitions.edital.map(definition => definition.path))));
     promoteSource(fields, 'usuarioNome', safeLink(record.linkSistemaOrigem));
@@ -686,9 +731,20 @@ export function recordFields(kind, record) {
   }
   return joinOrganizationFields(fields, 'native');
 }
+export function projectIrpItem(record) {
+  const number = scalarText(record.numeroItem);
+  assert(number && /^0*[1-9]\d*$/.test(number), 'INVALID_UPSTREAM', 'Número de item da IRP inválido.', 502);
+  const fields = recordFields('itemIrp', {
+    ...record,
+    materialOuServico: irpItemType(record.materialOuServico),
+    valorUnitarioEstimado: record.indicadorValorSigiloso === true ? null : record.valorUnitarioEstimado
+  });
+  return { sequencial: number, fields };
+}
 export function projectDocument(type, record) {
   const fields = recordFields(type, record);
-  const object = type === 'contrato' ? record?.objetoContrato : record?.objetoCompra;
+  const object =
+    type === 'irp' ? record.objetoIrp : type === 'contrato' ? record?.objetoContrato : record?.objetoCompra;
   assert(
     object == null || typeof object === 'string',
     'INVALID_UPSTREAM',
@@ -696,6 +752,17 @@ export function projectDocument(type, record) {
     502
   );
   const clean = value => scalarText(value)?.replace(/\s+/g, ' ').trim() || null;
+  if (type === 'irp') {
+    const number = clean(record.numeroIrp);
+    return {
+      fields,
+      objeto: scalarText(object),
+      titulo: number
+        ? `IRP nº ${number}${record.anoIrp && !number.endsWith('/' + record.anoIrp) ? '/' + record.anoIrp : ''}`
+        : scalarText(record.numeroControlePNCP),
+      link_sistema_origem: safeLink(record.urlPlataformaOrigem)
+    };
+  }
   const number = clean(
       type === 'edital'
         ? record.numeroCompra

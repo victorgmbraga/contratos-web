@@ -56,7 +56,7 @@ export function presetSearch(preset) {
   return '?' + new URLSearchParams({ tipos_documento: 'edital', q: presetText(preset), ...preset.filters });
 }
 
-const TYPE_LABELS = { edital: 'Editais', ata: 'Atas', contrato: 'Contratos', pcaorgao: 'PCA' };
+const TYPE_LABELS = { edital: 'Editais', ata: 'Atas', contrato: 'Contratos', pcaorgao: 'PCA', irp: 'IRP' };
 /** Resumo curto de uma busca: tipo, texto ou quantidade de termos e filtros. */
 export function describeQuery(query) {
   const parts = [TYPE_LABELS[query.document_type] || query.document_type];
