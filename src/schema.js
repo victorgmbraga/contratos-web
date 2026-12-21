@@ -183,6 +183,8 @@ const irpColumns = [
   column('tipo_nome', 'Instrumento convocatório', 'text', { domain: 'tipos' }),
   column('situacao_compra_nome_pncp', 'Situação', 'text', { domain: 'situacoes' }),
   column('permite_adesao', 'Permite adesão', 'boolean'),
+  column('situacao_id', 'Código da situação', 'text', { domain: 'situacoes' }),
+  column('aplicabilidade_margem_preferencia', 'Margem de preferência', 'boolean'),
   column('exigencia_conteudo_nacional', 'Exigência de conteúdo nacional', 'boolean'),
   column('cancelado', 'Cancelada', 'boolean'),
   column('url_pncp', 'Link PNCP')

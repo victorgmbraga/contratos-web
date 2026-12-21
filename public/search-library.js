@@ -147,7 +147,7 @@ export function createSavedSearches(getStorage = () => globalThis.localStorage) 
 /**
  * Monta as listas do painel de buscas (#search-help).
  * @param {{ document: Document, window: Window, schema: any, size: number, current: () => any,
- *   run: (query: any) => unknown, loadPresets?: () => Promise<Preset[]> }} options
+ *   store?: ReturnType<typeof createSavedSearches>, onChange?: () => void, run: (query: any) => unknown, loadPresets?: () => Promise<Preset[]> }} options
  */
 export function initializeSearchLibrary({
   document,
@@ -156,6 +156,8 @@ export function initializeSearchLibrary({
   size,
   current,
   run,
+  onChange,
+  store = createSavedSearches(() => window.localStorage),
   loadPresets = fetchPresets((input, init) => window.fetch(input, init))
 }) {
   const describe = describeQuery;
@@ -167,7 +169,7 @@ export function initializeSearchLibrary({
     name = /** @type {HTMLInputElement} */ ($('save-search-name')),
     status = $('save-search-status');
   if (!panel || !presets || !saved || !form) return null;
-  const store = createSavedSearches(() => window.localStorage);
+
   const close = () => panel.matches?.(':popover-open') && panel.hidePopover();
   function choice(label, note, onClick) {
     const button = document.createElement('button');
@@ -238,6 +240,7 @@ export function initializeSearchLibrary({
       remove.textContent = '×';
       remove.addEventListener('click', () => {
         store.remove(entry.name);
+        onChange?.();
         renderSaved();
         status.textContent = store.persistent
           ? `Busca “${entry.name}” removida.`
@@ -267,6 +270,7 @@ export function initializeSearchLibrary({
       return;
     }
     if (store.save(label, search)) {
+      onChange?.();
       name.value = '';
       renderSaved();
       status.textContent = store.persistent

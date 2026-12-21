@@ -6,11 +6,12 @@ import { createResultsTable } from './results-table.js';
 import { paginationIcons } from './pagination.js';
 import { initializeMobileLayout } from './mobile-layout.js';
 import { initializeSelectMenus } from './select-menu.js';
-import { fmtInt, createCellRenderer, filterValueText } from './format.js';
+import { fmtInt, createCellRenderer, filterValueText, deadlineSoon } from './format.js';
 import { createColumnLayout } from './column-layout.js';
 import { createTooltips } from './tooltips.js';
 import { createDetailsPanel } from './details-panel.js';
 import { createFiltersPanel } from './filters-panel.js';
+import { createMonitor } from './monitor.js';
 import { initializeSearchLibrary } from './search-library.js';
 import { createMunicipalityCatalog, fetchMunicipalityCatalog } from './municipality-catalog.js';
 import { createSession } from './session.js';
@@ -112,7 +113,9 @@ export function createApplicationUI(
   const renderCell = createCellRenderer(el);
   const columnLayout = createColumnLayout({ window, state });
   const tooltips = createTooltips({ window, state, $, toolbarButtonIds });
+  const monitor = createMonitor({ window, $, el, state });
   const details = createDetailsPanel({
+    monitor,
     document,
     window,
     service,
@@ -278,9 +281,13 @@ export function createApplicationUI(
     menu.style.maxHeight = `${Math.max(120, (window.visualViewport?.height || window.innerHeight) - anchorRect.bottom - 14)}px`;
   }
   function enabledExportOptions() {
-    return [$('export-all-button'), $('export-page-button'), $('export-full-button')].filter(
-      option => option && !option.disabled
-    );
+    return [
+      $('export-all-button'),
+      $('export-page-button'),
+      $('export-excel-button'),
+      $('export-items-button'),
+      $('export-full-button')
+    ].filter(option => option && !option.disabled);
   }
   function updateExportButton() {
     const exportButton = $('export-button'),
@@ -292,7 +299,7 @@ export function createApplicationUI(
       mobilePage = $('mobile-export-page-button'),
       mobileFull = $('mobile-export-full-button'),
       desktop = !cancelButton.closest?.('#more-actions'),
-      exportHadFocus = [exportButton, allButton, pageButton, fullButton].includes(document.activeElement),
+      exportHadFocus = [exportButton, ...enabledExportOptions()].includes(document.activeElement),
       cancelHadFocus = document.activeElement === cancelButton;
     const busy = !!state.exportAbort,
       ready = ['success', 'empty'].includes(state.status),
@@ -301,6 +308,14 @@ export function createApplicationUI(
       fullReady = ready && total > 0 && total <= FULL_EXPORT_LIMIT;
     exportButton.disabled = allButton.disabled = mobileAll.disabled = busy || !ready;
     fullButton.disabled = mobileFull.disabled = busy || !fullReady;
+    for (const prefix of ['', 'mobile-']) {
+      const items = $(prefix + 'export-items-button');
+      items.hidden = !['irp', 'pcaorgao'].includes(state.query?.document_type);
+      items.disabled = items.hidden || busy || !fullReady;
+      items.setAttribute('aria-busy', String(busy));
+      $(prefix + 'export-excel-button').setAttribute('aria-busy', String(busy));
+      $(prefix + 'export-excel-button').disabled = busy || !fullReady;
+    }
     pageButton.disabled = mobilePage.disabled = busy || !ready || !hasPage;
     for (const button of [exportButton, mobileAll, mobilePage, mobileFull])
       button.setAttribute('aria-busy', String(busy));
@@ -524,11 +539,13 @@ export function createApplicationUI(
             : kind === 'contrato'
               ? ['valor_global', 'data_inicio_vigencia']
               : ['data_inicio_vigencia', 'data_fim_vigencia'];
+    if (['edital', 'contrato'].includes(kind) && !doc.cancelado && deadlineSoon(doc.data_fim_vigencia))
+      names.push('data_fim_vigencia');
     for (const name of names) {
       const column = state.schema.columns_by_document[kind].find(column => column.field === name),
         pair = el('div'),
         value = el('dd');
-      value.append(renderCell(doc[name], column));
+      value.append(renderCell(doc[name], column, doc));
       pair.append(el('dt', column.title), value);
       fields.append(pair);
     }
@@ -577,7 +594,7 @@ export function createApplicationUI(
     state.placeholder.append(actions);
   }
   /** @param {SearchResult} result @param {SearchQuery} query @param {AbortSignal} labels */
-  function renderResult(result, query, labels) {
+  function renderResult(result, query, labels, fresh = true) {
     state.lastQuery = clone(query);
     state.lastResult = result;
     void filters.resolveLabels(query, labels, result.data).then(() => {
@@ -601,6 +618,8 @@ export function createApplicationUI(
     $('window-warning-tooltip').textContent = windowWarning?.message || '';
     tooltips.hideWindowTooltip();
     const warnings = result.warnings.filter(w => w.code !== 'WINDOW_LIMITED').map(w => w.message);
+    const changes = fresh && monitor.observe(query, result);
+    if (changes) warnings.push(changes);
     if (exportWarning) warnings.push('A exportação em andamento foi cancelada pela nova consulta.');
     exportWarning = false;
     notice(warnings.join('\n'), warnings.length ? 'warning' : '');
@@ -627,7 +646,7 @@ export function createApplicationUI(
     if (cached) {
       state.abort = null;
       syncQueryUrl(query, mode);
-      renderResult(cached, query, labels);
+      renderResult(cached, query, labels, false);
       return cached;
     }
     const controller = new AbortController();
@@ -826,7 +845,7 @@ export function createApplicationUI(
     link.remove();
     schedule(() => urlApi.revokeObjectURL(href), 10000);
   }
-  async function exportFullJson() {
+  async function exportDetailed(format = 'json') {
     if (!state.lastQuery || state.exportAbort || $('export-full-button').disabled) return;
     const query = clone(state.lastQuery);
     const seq = session.next('export');
@@ -836,24 +855,22 @@ export function createApplicationUI(
     const estimator = createProgressEstimator();
     updateExportButton();
     notice(
-      'Consultando o PNCP para a exportação completa: detalhes, itens e listagens de cada documento. Pode levar alguns minutos.'
+      format === 'items'
+        ? 'Consultando os itens no PNCP para gerar a planilha…'
+        : 'Consultando o PNCP para a exportação completa: detalhes, itens e listagens de cada documento. Pode levar alguns minutos.'
     );
     try {
       const result = /** @type {import('../types/contracts.js').FullExportResult} */ (
-        await service.call(
-          'fullExport',
-          { query },
-          {
-            signal: controller.signal,
-            onProgress: (/** @type {import('../types/contracts.js').FullExportProgress} */ progress) => {
-              if (!session.current('export', seq) || controller.signal.aborted) return;
-              const remaining = estimator.update({ rows: progress.documents, total: progress.total });
-              notice(
-                `Exportação completa: ${fmtInt(progress.documents)} de ${fmtInt(progress.total)} documentos…${remaining ? ` Cerca de ${remaining} s restantes.` : ''}`
-              );
-            }
+        await service.call('fullExport', format === 'json' ? { query } : { query, format }, {
+          signal: controller.signal,
+          onProgress: (/** @type {import('../types/contracts.js').FullExportProgress} */ progress) => {
+            if (!session.current('export', seq) || controller.signal.aborted) return;
+            const remaining = estimator.update({ rows: progress.documents, total: progress.total });
+            notice(
+              `Exportação completa: ${fmtInt(progress.documents)} de ${fmtInt(progress.total)} documentos…${remaining ? ` Cerca de ${remaining} s restantes.` : ''}`
+            );
           }
-        )
+        })
       );
       if (!session.current('export', seq) || controller.signal.aborted) return;
       saveDownload(result);
@@ -866,9 +883,10 @@ export function createApplicationUI(
           count(files, 'arquivo listado', 'arquivos listados') +
           '.'
       ];
+      if (format === 'items') summary.pop();
       if (errors)
         summary.push(
-          `Alguns dados podem estar incompletos. Confira ${count(errors, 'aviso', 'avisos')} no campo “erros” do JSON.`
+          `Alguns dados podem estar incompletos. Confira ${count(errors, 'aviso', 'avisos')} ${format === 'json' ? 'no campo “erros” do JSON' : 'na aba Avisos da planilha'}.`
         );
       notice(summary.join(' '), errors ? 'warning' : undefined);
     } catch (error) {
@@ -965,6 +983,8 @@ export function createApplicationUI(
     resultInfo.hidden = false;
     initializeMobileLayout({ document, window });
     initializeSearchLibrary({
+      store: monitor.saved,
+      onChange: monitor.sync,
       document,
       window,
       schema: state.schema,
@@ -981,12 +1001,16 @@ export function createApplicationUI(
     );
     $('mobile-export-all-button').addEventListener('click', () => exportCsv());
     $('mobile-export-page-button').addEventListener('click', () => exportCsv('page'));
-    $('mobile-export-full-button').addEventListener('click', () => exportFullJson());
+    $('mobile-export-excel-button').addEventListener('click', () => exportDetailed('xlsx'));
+    $('mobile-export-items-button').addEventListener('click', () => exportDetailed('items'));
+    $('mobile-export-full-button').addEventListener('click', () => exportDetailed());
     const exportMenu = $('export-menu');
     for (const [id, run] of Object.entries({
       'export-all-button': () => exportCsv(),
       'export-page-button': () => exportCsv('page'),
-      'export-full-button': () => exportFullJson()
+      'export-excel-button': () => exportDetailed('xlsx'),
+      'export-items-button': () => exportDetailed('items'),
+      'export-full-button': () => exportDetailed()
     }))
       $(id).addEventListener('click', () => {
         const result = run();

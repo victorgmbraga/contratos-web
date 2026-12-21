@@ -12,10 +12,12 @@ const sizeOf = pattern =>
   [...sizes].filter(([name]) => pattern.test(name)).reduce((total, [, size]) => total + size, 0);
 const kb = value => (value / 1024).toFixed(2);
 const checks = [
-  ['JS da aplicação', sizeOf(/^index-.*\.js$/), 53 * 1024],
+  ['JS da aplicação', sizeOf(/^index-.*\.js$/), 55 * 1024],
   ['CSS da aplicação', sizeOf(/^index-.*\.css$/), 12 * 1024],
   ['Worker', sizeOf(/^worker-.*\.js$/), 38 * 1024],
-  ['JavaScript total', sizeOf(/\.js$/), 88 * 1024],
+  ['Planilha sob demanda', sizeOf(/^workbook-.*\.js$/), 4 * 1024],
+  ['JavaScript sem planilha', sizeOf(/^(?!workbook-).*\.js$/), 92 * 1024],
+  ['JavaScript total', sizeOf(/\.js$/), 96 * 1024],
   ['CSS total', sizeOf(/\.css$/), 20 * 1024]
 ];
 let failed = false;

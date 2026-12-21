@@ -49,6 +49,7 @@ const files = [
   'select-menu.browser.mjs',
   'details-overflow.browser.mjs',
   'detail-links.browser.mjs',
+  'monitor.browser.mjs',
   'service-worker.browser.mjs',
   'button-motion.browser.mjs',
   'results-table.browser.mjs',

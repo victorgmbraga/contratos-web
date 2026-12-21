@@ -20,7 +20,7 @@ const allowed = {
   documentRelated: ['document', 'resource', 'page', 'size', 'pagination_mode'],
   contractChild: ['document', 'resource', 'sequence'],
   export: ['query', 'scope'],
-  fullExport: ['query']
+  fullExport: ['query', 'format']
 };
 const binaryMethods = ['export', 'fullExport'];
 /** Buffers próprios de cada parte, sem duplicatas, para transferir ao Blob da interface sem cópia. */
@@ -194,13 +194,15 @@ export function createRuntime(input, options = {}) {
             break;
           }
           case 'fullExport': {
-            const { chunks, metadata } = await fullExport(service, payload.query, signal, id, { onProgress });
+            const { format = 'json' } = payload;
+            const { chunks, metadata } = await fullExport(service, payload.query, signal, id, { onProgress, format });
+            const excel = format !== 'json';
             const stamp = metadata.finished_at.replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
             result = {
               chunks: ownBuffers(chunks),
               metadata,
-              mime: 'application/json',
-              filename: `contratos-web-completa-${stamp}.json`
+              mime: excel ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/json',
+              filename: `contratos-web-${format === 'items' ? 'itens' : 'completa'}-${stamp}.${excel ? 'xlsx' : 'json'}`
             };
             break;
           }

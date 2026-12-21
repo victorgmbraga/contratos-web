@@ -14,11 +14,31 @@ O seletor ao lado da busca alterna entre cinco tipos:
 
 Cada tipo tem colunas, filtros e ordenações próprios. Trocar o tipo reinicia os critérios.
 
+## Acompanhar oportunidades
+
+Nos detalhes de um documento, use a estrela para adicioná-lo aos **Favoritos**. Abra **Buscas prontas e dicas** para consultar a lista ou remover um favorito. Cabem até 100 documentos neste navegador.
+
+Em **Minhas buscas**, salve os critérios e execute a consulta. Ao buscar novamente ou atualizar a primeira página, o aplicativo compara até 100 resultados identificáveis com a consulta anterior. O aviso separa os novos na página dos atualizados. Abra o histórico da busca para conferir os documentos e os campos que mudaram. Uma mudança de posição pode trazer um documento antigo para a primeira página. O histórico conserva as últimas cinco consultas com mudanças e é apagado ao remover a última busca com aqueles critérios.
+
+O acompanhamento acontece ao consultar o PNCP. Não há notificações em segundo plano. Os dados ficam no navegador e podem ser perdidos se o armazenamento estiver indisponível ou for limpo. O destaque **Prazo próximo** sinaliza o encerramento em até sete dias das propostas, da manifestação de interesse ou da vigência. Datas sem hora consideram o fim do dia em Brasília.
+
+## Navegar pelo ciclo da contratação
+
+Abra **Ciclo da contratação** na aba **Detalhes**. A etapa atual aparece em negrito. Em editais e atas, abra as listagens vinculadas e escolha **Abrir Ata** ou **Abrir Contrato**. Use **Voltar** para recuperar a aba anterior. O PNCP pode publicar um contrato sem ata.
+
+Um controle PNCP explícito permite abrir o edital indicado no item do plano ou a unidade de planejamento indicada no edital. O atalho **Consultar PCA do órgão** usa o órgão e o exercício como contexto. Confira os itens antes de concluir que a contratação integra aquele plano.
+
+## Exportar para Excel
+
+Em **Exportar**, escolha **Excel (.xlsx)** para consultas com até 100 documentos. No celular, use o menu de mais ações. As abas **Documentos**, **Itens**, **Resultados**, **Arquivos**, **Detalhes** e **Listagens** compartilham a coluna `documentoPNCP`. Os arquivos têm links de download. Confira **Avisos** para identificar seções incompletas. Identificadores e números que podem exceder a precisão do Excel ficam como texto.
+
+Para PCA e IRP, **Itens em Excel** coleta somente os itens e as unidades necessárias. Essa opção evita a espera pelo histórico. Em planos extensos, restrinja a busca por órgão e ano. Se uma célula ultrapassar 32.767 caracteres, use o JSON.
+
 ## Consultar uma intenção de registro de preços
 
 1. Selecione **IRP** e escolha **Prazo aberto** ou [abra a busca de IRPs com prazo aberto](https://contratos-web.net.br/?tipos_documento=irp&status=vigente). Use os filtros de **Prazo de manifestação** para delimitar o período. O prazo indica até quando outros órgãos podem manifestar interesse.
 2. Para filtrar por município, digite ao menos três caracteres e escolha uma sugestão do PNCP. Em IRPs, o portal usa identificadores próprios de município.
-3. Abra o resultado para conferir os detalhes, os itens e os arquivos. A aba **Histórico** consulta o PNCP ao ser aberta e pode levar mais de um minuto. Você pode consultar as outras abas enquanto aguarda.
+3. Abra o resultado para conferir os detalhes, os itens e os arquivos. A aba **Histórico** consulta o PNCP ao ser aberta e pode levar mais de um minuto. Você pode consultar as outras abas enquanto aguarda. Ao reabrir uma página do histórico em até um minuto, o painel pode reutilizar a resposta anterior. A exportação consulta a fonte novamente.
 
 O CSV traz uma linha por IRP. Para obter itens, links dos arquivos e eventos, escolha **Exportação completa**. Como a coleta do histórico pode demorar, delimite a busca e confira os avisos no JSON.
 

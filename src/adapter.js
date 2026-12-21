@@ -248,6 +248,7 @@ function projectRow(raw, identify, includeRaw) {
     Object.assign(mapping, {
       prazo_manifestacao_interesse: 'prazo_manifestacao_interesse',
       tipo_item_irp: 'tipo_item_irp',
+      situacao_id: 'situacao_id',
       tipo_nome: 'tipo_nome'
     });
   if (raw.document_type === 'contrato')
@@ -263,6 +264,7 @@ function projectRow(raw, identify, includeRaw) {
     'orgao_id',
     'unidade_id',
     'unidade_codigo',
+    'situacao_id',
     'esfera_id',
     'poder_id',
     'fornecedor_ni'
@@ -342,7 +344,7 @@ function projectRow(raw, identify, includeRaw) {
   }
   if (['ata', 'irp'].includes(raw.document_type))
     for (const field of raw.document_type === 'irp'
-      ? ['cancelado', 'permite_adesao', 'exigencia_conteudo_nacional']
+      ? ['cancelado', 'permite_adesao', 'exigencia_conteudo_nacional', 'aplicabilidade_margem_preferencia']
       : ['cancelado', 'permite_adesao']) {
       assert(
         raw[field] == null || typeof raw[field] === 'boolean',

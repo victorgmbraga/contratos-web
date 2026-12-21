@@ -1,9 +1,9 @@
 {
   "name": "contratos-web",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "private": true,
   "type": "module",
-  "description": "Pesquisa de editais, atas e contratos no PNCP diretamente no navegador, com distribuição estática",
+  "description": "Pesquisa e monitoramento de editais, atas, contratos, PCA e IRP no PNCP diretamente no navegador",
   "license": "MIT",
   "engines": {
     "node": ">=24.0.0"

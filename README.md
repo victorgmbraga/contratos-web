@@ -13,6 +13,9 @@ Use o [site publicado](https://contratos-web.net.br/) ou baixe [contratos-web.ht
 - Resultados paginados, tabela com colunas personalizáveis (visibilidade, ordem e largura persistidas por tipo) e cartões para dispositivos móveis.
 - Exportação dos resultados completos ou somente da página atual em CSV pelo menu **Exportar**, com progresso e estimativa de tempo.
 - **Exportação completa** em JSON para consultas de até 100 documentos: detalhes, itens, resultados e listagens de cada documento, com os links de download dos arquivos.
+- Excel com abas de documentos, itens, resultados, arquivos, detalhes, listagens e avisos. Para PCA e IRP, é possível baixar apenas os itens.
+- Favoritos, avisos de vencimento em sete dias e histórico das mudanças observadas na primeira página das buscas salvas neste navegador.
+- Navegação pelo ciclo da contratação a partir dos identificadores publicados pelo PNCP.
 - Links compartilháveis para buscas e detalhes de documentos.
 - Filtros organizados com o grupo **Principais**, busca pelo nome do filtro e contador de critérios ativos.
 - Detalhes com os campos principais de cada tipo em destaque, no início da lista.

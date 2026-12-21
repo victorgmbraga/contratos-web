@@ -47,6 +47,12 @@ Cada decisão registra o contexto, a escolha e suas consequências. Novas decis�
 - **Decisão:** o Worker valida os IDs antes de pesquisar ou exportar. Quando a pré-carga consulta o PNCP, ela e a validação compartilham a requisição em andamento e o cache de quatro horas do Worker. A interface também persiste as listas no `localStorage` ou IndexedDB.
 - **Consequências:** requisições simultâneas para o mesmo domínio são deduplicadas no Worker. Ao recarregar, a interface reutiliza listas persistidas, enquanto o Worker inicia com cache vazio.
 
+### Monitoramento e Excel
+
+[`public/monitor.js`](../public/monitor.js) guarda os favoritos e o histórico local na chave `contratos-web:monitor:v1`. A comparação usa a URL canônica dos critérios e a identidade documental de cada resultado. Apenas uma resposta nova da primeira página atualiza a referência. Páginas recuperadas do cache não a substituem. O painel de IRP reutiliza até 20 páginas de histórico concluídas nos últimos 60 segundos, em memória.
+
+O Worker carrega [`src/workbook.js`](../src/workbook.js) sob demanda para gerar as partes XML da planilha. [`src/zip.js`](../src/zip.js) usa ZIP32 com CRC e compressão nativa quando disponível. O HTML único inclui o gerador. O limite de bytes da exportação completa também limita a montagem das linhas em XML.
+
 ### D6. Sem framework nem dependências de produção
 
 - **Contexto:** a interface é uma página única, com poucos componentes e orçamento de tamanho rígido.

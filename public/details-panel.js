@@ -25,10 +25,13 @@ export function createDetailsPanel({
   documentName,
   openDialog,
   syncDetailUrl,
+  monitor = undefined,
   refreshSelects
 }) {
   const $ = getElementById;
   const navigation = [];
+  // Somente páginas concluídas do painel. A exportação sempre consulta a fonte.
+  const historyPages = new Map();
   let currentDocument = null;
   $('details-back').addEventListener('click', () => {
     const previous = navigation.pop();
@@ -222,10 +225,10 @@ export function createDetailsPanel({
     });
     return button;
   }
-  function relatedAtaAnchor(record) {
+  function relatedAnchor(record, resource) {
     const identity = controlDocument(record.numero_controle_pncp);
-    if (identity?.type !== 'ata' || !validDocumentIdentity(identity)) return null;
-    const link = el('a', 'Abrir Ata');
+    if (identity?.type !== (resource === 'atas' ? 'ata' : 'contrato') || !validDocumentIdentity(identity)) return null;
+    const link = el('a', resource === 'atas' ? 'Abrir Ata' : 'Abrir Contrato');
     link.href = writeDetailUrl(window.location.href, { document: identity, tab: 'detalhes' });
     link.addEventListener('click', event => {
       if (event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -398,27 +401,37 @@ export function createDetailsPanel({
       if (!loaded) updateCount(null, 'loading');
       try {
         const requestSignal = AbortSignal.any([signal, controller.signal]);
-        const result = await schedule(async () => {
-          setLoadStatus(
-            status,
-            doc.tipo_documento === 'irp' && resource === 'historico'
-              ? 'Consultando o histórico da IRP no PNCP… A consulta pode levar mais de um minuto.'
-              : 'Consultando o PNCP…',
-            loaded
-          );
-          return service.call(
-            'documentRelated',
-            {
-              document: detailIdentity(doc),
-              resource,
-              page: target,
-              size: DETAIL_PAGE_SIZE,
-              ...(untilEmpty || target === probePage ? { pagination_mode: 'until_empty' } : {})
-            },
-            { signal: requestSignal }
-          );
-        }, requestSignal);
+        const irpHistory = doc.tipo_documento === 'irp' && resource === 'historico';
+        const cacheKey = irpHistory ? detailDocumentPath(detailIdentity(doc)) + '/' + target : null;
+        const previous = cacheKey && historyPages.get(cacheKey);
+        const cached = previous && Date.now() - previous.at < 60000;
+        const result = cached
+          ? previous.result
+          : await schedule(async () => {
+              setLoadStatus(
+                status,
+                irpHistory
+                  ? 'Consultando o histórico da IRP no PNCP… A consulta pode levar mais de um minuto.'
+                  : 'Consultando o PNCP…',
+                loaded
+              );
+              return service.call(
+                'documentRelated',
+                {
+                  document: detailIdentity(doc),
+                  resource,
+                  page: target,
+                  size: DETAIL_PAGE_SIZE,
+                  ...(untilEmpty || target === probePage ? { pagination_mode: 'until_empty' } : {})
+                },
+                { signal: requestSignal }
+              );
+            }, requestSignal);
         if (!current()) return;
+        if (cacheKey && !cached) {
+          historyPages.set(cacheKey, { result, at: Date.now() });
+          if (historyPages.size > 20) historyPages.delete(historyPages.keys().next().value);
+        }
         if (target === probePage && !result.data.length) {
           probePage = 0;
           setLoadStatus(status, 'Nenhum evento após esta página.');
@@ -558,11 +571,14 @@ export function createDetailsPanel({
           }
           if (!record.fields && resource !== 'historico') {
             const link =
-              resource === 'atas'
-                ? relatedAtaAnchor(record)
-                : safeAnchor(resource === 'arquivos' ? 'Baixar arquivo' : 'Abrir no PNCP', record.url);
+              resource === 'arquivos' ? safeAnchor('Baixar arquivo', record.url) : relatedAnchor(record, resource);
+            if (resource === 'contratos') {
+              const portal = safeAnchor('Abrir no PNCP', record.url);
+              if (portal) card.append(portal);
+            }
             if (link) card.append(link);
-            else card.append(el('p', 'Link não disponível.', 'panel-note'));
+            else if (!record.url || resource !== 'contratos')
+              card.append(el('p', 'Link não disponível.', 'panel-note'));
           }
           list.append(card);
         }
@@ -577,7 +593,7 @@ export function createDetailsPanel({
           : result.total === 0
             ? '0 registros'
             : `Registros ${fmtInt(first)}–${fmtInt(last)} de ${fmtInt(result.total)}`;
-        setLoadStatus(status, summary, false);
+        setLoadStatus(status, summary + (cached ? ' · Consulta recente, há menos de um minuto.' : ''), false);
         pagination.render({ page, lastPage: unknownTotal ? null : result.total_pages, hasMore: result.has_more });
         if (pageChanged) scrollListToStart(list);
       } catch (error) {
@@ -682,7 +698,57 @@ export function createDetailsPanel({
     const kind = doc.tipo_documento,
       names = documentName(kind);
     $('details-kind').textContent = doc.titulo ?? '—';
+    monitor?.favorite(doc);
     $('details-dialog').setAttribute('aria-label', `Detalhes: ${names.singular}`);
+    const cycle = el('details', undefined, 'purchase-cycle');
+    function showCycle(fields) {
+      if (!identity || kind === 'irp') return [];
+      cycle.replaceChildren(el('summary', 'Ciclo da contratação'));
+      const steps = el('ol');
+      for (const [type, label] of [
+        ['pcaorgao', 'PCA'],
+        ['edital', 'Edital'],
+        ['ata', 'Ata'],
+        ['contrato', 'Contrato']
+      ]) {
+        const step = el('li');
+        const origin = fields.find(f => f.document?.type === type)?.document;
+        const resource = type === 'ata' ? 'atas' : type === 'contrato' ? 'contratos' : null;
+        if (kind === type) {
+          step.textContent = label;
+          step.setAttribute('aria-current', 'step');
+        } else if (origin) step.append(internalControlAnchor(label, origin));
+        else if (resource && ['edital', 'ata'].includes(kind)) {
+          const view = el('button', label + 's', 'text-button');
+          view.type = 'button';
+          view.addEventListener('click', () =>
+            activate(
+              tabs.findIndex(t => t.button.dataset.resource === resource),
+              true
+            )
+          );
+          step.append(view);
+        } else step.textContent = label;
+        steps.append(step);
+      }
+      cycle.append(steps);
+      if (kind === 'pcaorgao') {
+        if (identity.sequencial)
+          cycle.append(internalControlAnchor('PCA do órgão', { type: kind, cnpj: identity.cnpj, ano: identity.ano }));
+        cycle.append(el('p', 'Consulte os itens da unidade para ver editais com controle PNCP informado.'));
+      } else if (!fields.some(f => f.document?.type === 'pcaorgao')) {
+        const context = fields.find(f => f.document?.type === 'edital')?.document ?? identity;
+        cycle.append(
+          internalControlAnchor('Consultar PCA do órgão em ' + context.ano, {
+            type: 'pcaorgao',
+            cnpj: context.cnpj,
+            ano: context.ano
+          }),
+          el('p', 'Consulta por órgão e exercício. A presença no plano não confirma vínculo com este documento.')
+        );
+      }
+      return [cycle];
+    }
     const nav = el('div', undefined, 'detail-tabs');
     nav.setAttribute('role', 'tablist');
     nav.setAttribute('aria-label', `Seções: ${names.singular}`);
@@ -853,7 +919,9 @@ export function createDetailsPanel({
     const indexed = kind === 'edital' ? indexedFields(doc) : null;
     const fields = indexed ?? schemaFields(doc);
     const detailPanel = el('section', undefined, 'detail-information');
+    detailPanel.append(...showCycle(fields));
     let grid = appendFields(detailPanel, prioritizeFields(kind, fields), 'detail-grid', !doc._identity_conflict);
+
     const updateDetails = addTab('detalhes', 'Detalhes', detailPanel);
     updateDetails(fields.length, 'loaded');
     const forceDetails = !!(doc._detail_from_url || doc._direct_link || (kind === 'edital' && !indexed));
@@ -884,7 +952,7 @@ export function createDetailsPanel({
           if (!session.current('detail', token)) return;
           const holder = el('div');
           grid = appendFields(holder, prioritizeFields(kind, data.fields), 'detail-grid');
-          detailPanel.replaceChildren(grid, detailStatus, retryDetails);
+          detailPanel.replaceChildren(...showCycle(data.fields), grid, detailStatus, retryDetails);
           updateDetails(data.fields.length, 'loaded');
           if (data.objeto) objectSummary.textContent = data.objeto;
           else if (doc._direct_link && !doc.objeto_compra) {
@@ -922,7 +990,7 @@ export function createDetailsPanel({
                 if (fallbackFields.length) {
                   const holder = el('div');
                   grid = appendFields(holder, prioritizeFields(kind, fallbackFields), 'detail-grid');
-                  detailPanel.replaceChildren(grid, detailStatus, retryDetails);
+                  detailPanel.replaceChildren(...showCycle(fallbackFields), grid, detailStatus, retryDetails);
                 }
                 if (row.titulo) $('details-kind').textContent = row.titulo;
                 if (row.objeto_compra) {

@@ -57,14 +57,14 @@ function checkUniqueRecords(records) {
  * @param {any} input
  * @param {AbortSignal} signal
  * @param {string} requestId
- * @param {{onProgress?: (progress: Record<string, any>) => void, now?: () => Date}} [options]
+ * @param {{onProgress?: (progress: Record<string, any>) => void, format?:string, now?: () => Date}} [options]
  */
 export async function fullExport(
   service,
   input,
   signal,
   requestId,
-  { onProgress = () => {}, now = () => new Date() } = {}
+  { format = 'json', onProgress = () => {}, now = () => new Date() } = {}
 ) {
   const config = service.config;
   const op = operation(
@@ -96,13 +96,20 @@ export async function fullExport(
     }
   };
   try {
-    return await collectExport(service, input, op, budget, onProgress, now);
+    return await collectExport(service, input, op, budget, onProgress, now, format);
   } finally {
     op.finish(true);
   }
 }
 
-async function collectExport(service, input, exportOp, budget, onProgress, now) {
+async function collectExport(service, input, exportOp, budget, onProgress, now, format) {
+  const itemsOnly = format === 'items',
+    excel = format !== 'json';
+  assert(
+    ['items', 'xlsx', 'json'].includes(format) && (!itemsOnly || ['pcaorgao', 'irp'].includes(input?.document_type)),
+    'INVALID_FORMAT',
+    'Formato indisponível para esse documento.'
+  );
   const config = service.config,
     query = { ...validateQuery(input, config), page: 1, size: PAGE_SIZE };
   const { id: requestId, signal } = exportOp;
@@ -275,9 +282,10 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
       });
       return entry;
     }
-    await guard(entry, 'detalhes', async () => {
-      entry.detalhes = withoutEnvelope(plain(await service.documentDetails(identity, signal, nextId(), budget)));
-    });
+    if (!itemsOnly)
+      await guard(entry, 'detalhes', async () => {
+        entry.detalhes = withoutEnvelope(plain(await service.documentDetails(identity, signal, nextId(), budget)));
+      });
     if (type === 'edital')
       await guard(entry, 'itens', async () => {
         const items = await service.collectItems(identity, PAGE_SIZE, signal, nextId(), budget);
@@ -298,6 +306,7 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
         entry.itens = items;
       });
     for (const resource of documentResources[type]) {
+      if (itemsOnly && !['itens', 'unidades'].includes(resource)) continue;
       await guard(entry, resource, async () => {
         const records = plain(await pages(entry, identity, resource));
         const hasChildren = type === 'contrato' && childResources.includes(resource);
@@ -313,9 +322,10 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
         if (type === 'pcaorgao' && resource === 'unidades')
           for (const unit of records) {
             const child = { ...identity, sequencial: unit.sequencial };
-            await guard(entry, `unidades/${unit.sequencial}/detalhes`, async () => {
-              unit.detalhes = withoutEnvelope(plain(await service.documentDetails(child, signal, nextId(), budget)));
-            });
+            if (!itemsOnly)
+              await guard(entry, `unidades/${unit.sequencial}/detalhes`, async () => {
+                unit.detalhes = withoutEnvelope(plain(await service.documentDetails(child, signal, nextId(), budget)));
+              });
             await guard(entry, `unidades/${unit.sequencial}/itens`, async () => {
               const items = await pages(entry, child, 'itens');
               checkUniqueRecords(items);
@@ -349,8 +359,9 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
   }
 
   // Os blocos ocupam a posição da busca, mesmo quando os documentos terminam fora de ordem.
-  const chunks = new Array(documents.length + 2);
-  chunks[chunks.length - 1] = encode('\n]}\n');
+  const entries = [];
+  const chunks = excel ? [] : new Array(documents.length + 2);
+  if (!excel) chunks[chunks.length - 1] = encode('\n]}\n');
   let cursor = 0;
   await Promise.all(
     Array.from({ length: Math.min(documents.length, Math.max(1, config.PNCP_MAX_CONCURRENT_REQUESTS)) }, async () => {
@@ -360,7 +371,8 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
         files += entry.arquivos.length;
         links += entry.arquivos.filter(file => file.url).length;
         errors += entry.erros.length;
-        chunks[index + 1] = encode((index ? ',\n' : '\n') + JSON.stringify(entry));
+        if (excel) entries[index] = entry;
+        else chunks[index + 1] = encode((index ? ',\n' : '\n') + JSON.stringify(entry));
         done++;
         progress();
         await delay(0, signal);
@@ -369,6 +381,11 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
   );
   exportOp.check();
 
+  if (excel) {
+    const { workbook } = await import('./workbook.js');
+    chunks.push(...(await workbook(entries, itemsOnly, config.PNCP_MAX_FULL_EXPORT_BYTES, signal)));
+    exportOp.check();
+  }
   const generatedAt = now().toISOString();
   const metadata = {
     ...searchMetadata,
@@ -382,6 +399,7 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
     files_with_url: links,
     errors
   };
+  if (excel) return { chunks, metadata };
   const json = {
     formato: FULL_EXPORT_FORMAT,
     versao: 1,
