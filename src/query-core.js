@@ -158,7 +158,7 @@ export class QueryService {
     assert(
       head.total <= limit && head.total <= 10000,
       'EXPORT_TOO_BROAD',
-      `A busca retornou ${fmt(head.total)} ${documentNames[query.document_type].plural}; o limite de exportação é ${fmt(limit)}. Delimite a pesquisa por texto, período de publicação, UF ou órgão.`,
+      `A busca retornou ${fmt(head.total)} ${documentNames[query.document_type].plural}; o limite de exportação é ${fmt(limit)}. Delimite a pesquisa por ${query.document_type === 'pcaorgao' ? 'ano ou órgão' : 'texto, período de publicação, UF ou órgão'}.`,
       422,
       { source_total: head.total, limit }
     );

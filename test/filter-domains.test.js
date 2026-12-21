@@ -21,7 +21,7 @@ test('FILTER-01: catálogo completo habilitado com contextos e proveniência exp
   assert.equal(caps.length, 91);
   assert.deepEqual(
     s.document_types.filter(type => type.enabled).map(type => type.id),
-    ['edital', 'ata', 'contrato']
+    ['edital', 'ata', 'contrato', 'pcaorgao']
   );
   assert.equal(caps.filter(c => !c.reserved && c.state === 'enabled').length, 84);
   assert.equal(caps.filter(c => c.state === 'unsupported_document').length, 0);

@@ -33,7 +33,9 @@ O comando também executa [`tsconfig.contracts.json`](../tsconfig.contracts.json
 
 As regressões incluem o recorte de exportação independente do tamanho de coleta, tentativas HTTP sem reter vagas durante a espera, rejeição de cache que excede limites e recuperação de preferências de colunas inválidas. [`test/options-db.test.js`](../test/options-db.test.js) cobre conclusão e aborto de transações, indisponibilidade do banco e fallback do cache em memória.
 
-[`test/full-export.test.js`](../test/full-export.test.js) cobre o JSON dos três tipos documentais, a coleta de anexos em várias páginas, mudanças do total, itens duplicados, cancelamento e limites compartilhados. [`test/export.test.js`](../test/export.test.js) confere a integridade dos dois escopos do CSV. Para executar esses casos isoladamente, use `node --test test/full-export.test.js test/export.test.js`.
+[`test/pca.test.js`](../test/pca.test.js) cobre pesquisa, CSV, detalhes, links e JSON do PCA, incluindo a rejeição de itens de outra unidade.
+
+[`test/full-export.test.js`](../test/full-export.test.js) cobre o JSON de editais, atas e contratos, a coleta de anexos em várias páginas, mudanças do total, itens duplicados, cancelamento e limites compartilhados. [`test/export.test.js`](../test/export.test.js) confere a integridade dos dois escopos do CSV. Para executar esses casos isoladamente, use `node --test test/full-export.test.js test/export.test.js`.
 
 ```sh
 npm test
@@ -50,7 +52,7 @@ O runner mede linhas, branches e funções somente do código de produção (`sr
 O runner nativo executa até quatro arquivos de `test/*.test.js` em paralelo, com isolamento por processo. Os casos dentro de cada arquivo continuam sequenciais. A suíte cobre:
 
 - Critérios, tipos documentais, os 84 filtros, domínios, formatos, intervalos, precisão decimal e identificadores.
-- Pesquisa, paginação, ordenações compatíveis por tipo, projeção de dados, identidades e detalhes dos três tipos.
+- Pesquisa, paginação, ordenações compatíveis por tipo, projeção de dados, identidades e detalhes dos quatro tipos.
 - HTTP 204/404 nos recursos permitidos, histórico de contrato com total desconhecido, falhas de formato, transporte e contagem.
 - CSV, consistência entre páginas, limites de bytes/documentos, progresso, cancelamento e proteção de campos textuais contra interpretação como fórmulas, preservando decimais negativos.
 - Exportação completa ([`test/full-export.test.js`](../test/full-export.test.js)): JSON por documento com itens, resultados, listagens, registros filhos e links dos arquivos, sem downloads, limite de 100 documentos, falhas por seção e cancelamento.
@@ -193,7 +195,7 @@ npm run build
 npm run preview
 ```
 
-Abra `http://127.0.0.1:8000` (ou `http://localhost:8000`) e confira a consulta à fonte real. Confira a troca dos três tipos, aplicação de filtros, compartilhamento/recarregamento da URL, detalhes, paginação e CSV. Abra um documento, escolha uma aba e copie a URL em outra janela: documento e aba devem ser restaurados, inclusive quando o item não aparece nos resultados. Confira também fechamento e Voltar/Avançar, sem repetir a busca ao trocar apenas a aba. O ícone do GitHub deve abrir o repositório em nova aba; em até 700 px, fica no menu **Mais**.
+Abra `http://127.0.0.1:8000` (ou `http://localhost:8000`) e confira a consulta à fonte real. Confira a troca dos quatro tipos, aplicação de filtros, compartilhamento/recarregamento da URL, detalhes, paginação e CSV. Abra um documento, escolha uma aba e copie a URL em outra janela: documento e aba devem ser restaurados, inclusive quando o item não aparece nos resultados. Confira também fechamento e Voltar/Avançar, sem repetir a busca ao trocar apenas a aba. O ícone do GitHub deve abrir o repositório em nova aba; em até 700 px, fica no menu **Mais**.
 
 Em um celular, confira que busca, filtros, tipo documental e ordenação permanecem visíveis, sem rolagem horizontal do cabeçalho. Alterne cartões/tabela em **Mais**, abra detalhes, selecione outra seção e compartilhe a URL. Confira a rolagem entre os grupos de filtros, a aplicação/cancelamento e os botões fixos com o teclado virtual aberto. Verifique orientação retrato/paisagem, áreas seguras, zoom e o retorno dos controles ao cabeçalho ao ampliar a tela. O teste [`mobile.browser.mjs`](../test/mobile.browser.mjs) cobre os fluxos com viewport e toque emulados; a altura reduzida simula espaço limitado e não abre um teclado virtual real.
 
@@ -211,7 +213,7 @@ Testes esperam condições, não intervalos fixos. Nos testes de interface com D
 
 Os testes do CI usam dados sintéticos e não percebem mudanças na API do PNCP, que não é versionada. O workflow [`pncp-contract.yml`](../.github/workflows/pncp-contract.yml) roda toda segunda-feira (e manualmente) [`test/pncp-contract.mjs`](../test/pncp-contract.mjs), que usa o mesmo serviço do Worker com o `fetch` do Node para conferir:
 
-- busca dos três tipos e as colunas exibidas por padrão (nenhuma pode vir vazia em uma amostra de 100 documentos);
+- busca dos quatro tipos e as colunas exibidas por padrão (nenhuma pode vir vazia em uma amostra de 100 documentos);
 - um filtro de cada tipo (lista, enumeração, booleano, data, decimal, situação dos itens), que precisa restringir o total sem zerá-lo, e o status temporal. A checagem também confere UF, SRP, data de publicação e valor estimado mínimo em cada resultado amostrado, com comparação decimal exata;
 - os operadores das dicas de busca (E, `OR`, `NOT`, aspas), a busca com 1.000 caracteres e as buscas prontas abaixo da janela de 10.000 resultados;
 - listas de filtros, catálogo de países, sugestões (o PNCP responde 400 com menos de três caracteres) e o código IBGE dos municípios;
@@ -227,7 +229,7 @@ Abra [`pncp-diagnostic.html`](../public/pncp-diagnostic.html) servido pelo mesmo
 
 A sondagem direta da página lê até 5 MiB da resposta. Ao exceder o limite, a leitura é cancelada e o erro é registrado no relatório junto com o status e os cabeçalhos disponíveis.
 
-O diagnóstico cobre buscas dos três tipos, paginação, ordenação/UF, filtros, sugestões, catálogos, detalhes e registros filhos. Usa documentos públicos definidos em [`public/pncp-diagnostic.js`](../public/pncp-diagnostic.js); quando disponíveis, escolhe os filhos retornados pelas listagens.
+O diagnóstico cobre buscas dos quatro tipos, paginação, ordenação/UF, filtros, sugestões, catálogos, detalhes e registros filhos. Usa documentos públicos definidos em [`public/pncp-diagnostic.js`](../public/pncp-diagnostic.js); quando disponíveis, escolhe os filhos retornados pelas listagens.
 
 Uma resposta vazia ou HTTP 404 não comprova a consulta de um registro existente. O significado de 404 depende do recurso, conforme [Consultas ao PNCP](consultas-pncp.md). CORS, TLS e falhas de rede podem impedir que o JavaScript leia o status HTTP.
 

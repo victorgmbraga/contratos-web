@@ -1,11 +1,11 @@
 import { assert } from '../errors.js';
 import { unpadSequence } from '../adapter.js';
 import { validateDocument } from '../validation.js';
-import { documentResources } from '../document-details.js';
+import { documentResources, resourcesFor } from '../document-details.js';
 
-export const detailTabs = type =>
+export const detailTabs = (type, sequencial = undefined) =>
   Object.hasOwn(documentResources, type)
-    ? ['detalhes', ...(type === 'edital' ? ['itens'] : []), ...documentResources[type]]
+    ? ['detalhes', ...(type === 'edital' ? ['itens'] : []), ...resourcesFor({ type, sequencial })]
     : [];
 
 export function detailDocumentPath(document) {
@@ -20,7 +20,7 @@ export function detailDocumentPath(document) {
     document.cnpj,
     document.ano,
     ...(document.type === 'ata' ? [unpadSequence(document.sequencial_compra)] : []),
-    unpadSequence(document.sequencial)
+    ...(document.sequencial ? [unpadSequence(document.sequencial)] : [])
   ].join('/');
 }
 
@@ -39,7 +39,8 @@ export function readDetailUrl(href) {
   const parts = params.get('detalhe').split('/'),
     type = parts[0];
   assert(
-    Object.hasOwn(documentResources, type) && parts.length === (type === 'ata' ? 5 : 4),
+    Object.hasOwn(documentResources, type) &&
+      (type === 'pcaorgao' ? [3, 4].includes(parts.length) : parts.length === (type === 'ata' ? 5 : 4)),
     'INVALID_URL_PARAMETERS',
     'Identificação do documento em detalhe inválida.'
   );
@@ -47,14 +48,18 @@ export function readDetailUrl(href) {
     type,
     cnpj: parts[1],
     ano: parts[2],
-    sequencial: parts.at(-1),
+    ...(parts.length > 3 ? { sequencial: parts.at(-1) } : {}),
     ...(type === 'ata' ? { sequencial_compra: parts[3] } : {})
   };
   validateDocument(document);
-  document.sequencial = unpadSequence(document.sequencial);
+  if (document.sequencial) document.sequencial = unpadSequence(document.sequencial);
   if (type === 'ata') document.sequencial_compra = unpadSequence(document.sequencial_compra);
   const tab = params.get('aba') ?? 'detalhes';
-  assert(detailTabs(type).includes(tab), 'INVALID_URL_PARAMETERS', 'Aba indisponível para este tipo de documento.');
+  assert(
+    detailTabs(type, document.sequencial).includes(tab),
+    'INVALID_URL_PARAMETERS',
+    'Aba indisponível para este tipo de documento.'
+  );
   return { document, tab };
 }
 
@@ -65,7 +70,7 @@ export function writeDetailUrl(href, selection) {
   if (selection) {
     const path = detailDocumentPath(selection.document);
     assert(
-      detailTabs(selection.document.type).includes(selection.tab),
+      detailTabs(selection.document.type, selection.document.sequencial).includes(selection.tab),
       'INVALID_URL_PARAMETERS',
       'Aba indisponível para este tipo de documento.'
     );

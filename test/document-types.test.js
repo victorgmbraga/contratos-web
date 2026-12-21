@@ -32,11 +32,11 @@ const demo = () => {
   return new QueryService(cfg, new PncpClient(cfg, { fetcher: demoFetch }));
 };
 
-test('DOCUMENTS-01: os três tipos publicam colunas, status e os 24 filtros compatíveis com atas', async () => {
+test('DOCUMENTS-01: os quatro tipos publicam colunas, status e os 24 filtros compatíveis com atas', async () => {
   const catalog = schema(config());
   assert.deepEqual(
     catalog.document_types.filter(d => d.enabled).map(d => d.id),
-    ['edital', 'ata', 'contrato']
+    ['edital', 'ata', 'contrato', 'pcaorgao']
   );
   assert.deepEqual(catalog.statuses_by_document.ata, ['todos', 'vigente', 'nao_vigente']);
   assert.deepEqual(columnsFor('ata'), catalog.columns_by_document.ata);

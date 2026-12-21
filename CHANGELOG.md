@@ -4,6 +4,7 @@ As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/).
 
 ## Próxima versão
 
+- Adiciona os Planos de Contratações Anuais (PCA) à pesquisa, com filtros de ano, órgão, esfera e poder. Os detalhes mostram o consolidado, os valores por categoria e os itens de cada unidade. A tabela e o CSV mantêm o valor da busca e o painel avisa quando o consolidado difere. O JSON completo inclui as unidades e seus itens.
 - Oculta **ID do critério de julgamento** (`criterio_julgamento_id`) nos detalhes quando o PNCP não informa o nome correspondente; **Critério de julgamento** continua exibido quando o nome vem preenchido.
 - Alinha filtros, ordenação e ajuda de busca às atualizações recentes do PNCP: habilita os filtros de fim da vigência (`data_fim_vigencia_inicio/fim`) e o atalho da coluna **Fim da vigência** em contratos; restringe `permite_adesao` a atas e `exigencia_conteudo_nacional` a editais (onde a API do PNCP efetivamente indexa esses campos); remove de atas as ordenações `valor`/`-valor` retiradas do portal oficial; e atualiza **Onde a busca procura** para exibir os campos pesquisados pelo PNCP conforme o tipo selecionado (editais, atas ou contratos).
 - A exportação completa reconfere a quantidade de arquivos e termos, assim como a de eventos de editais e atas, quando a última página está cheia. Se o histórico de um contrato terminar abaixo da contagem informada pelo PNCP, o JSON preserva os eventos recebidos e registra um aviso.

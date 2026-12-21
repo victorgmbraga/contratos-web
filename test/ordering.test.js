@@ -7,6 +7,7 @@ import { config, document, service, query, csvBytes } from './helpers.js';
 
 // Opções oferecidas por ResultPanel.setOrder no portal oficial do PNCP.
 const expected = {
+  pcaorgao: ['-data', 'data', 'relevancia'],
   edital: ['-data', 'data', 'relevancia', 'numero_controle_pncp', '-valor_total_estimado'],
   ata: ['-data', 'data', 'relevancia'],
   contrato: [
@@ -63,19 +64,20 @@ test('ORDER-03: ordenação incompatível é rejeitada antes da rede, inclusive 
 test('ORDER-04: ordenações nativas chegam ao PNCP sem reordenar a página ou o CSV localmente', async () => {
   for (const [document_type, orders] of Object.entries(expected))
     for (const order of ['relevancia', ...orders.slice(3)]) {
-      const docs = [3, 1, 2].map(index => document(index, { document_type, title: `Registro ${index}` })),
+      const docs = [3, 1, 2].map(index =>
+          document(index, { document_type, title: `Registro ${index}`, ano: String(2020 + index) })
+        ),
         s = service(docs);
       const result = await s.service.execute(query({ document_type, order }));
       assert.deepEqual(
         result.data.map(row => row.titulo),
-        ['Registro 3', 'Registro 1', 'Registro 2']
+        document_type === 'pcaorgao' ? ['PCA 2023', 'PCA 2021', 'PCA 2022'] : ['Registro 3', 'Registro 1', 'Registro 2']
       );
       assert.equal(result.effective_filters.ordenacao, order);
       const exported = await s.service.export(query({ document_type, order })),
         csv = csvBytes(exported).toString('utf8');
-      assert(
-        csv.indexOf('Registro 3') < csv.indexOf('Registro 1') && csv.indexOf('Registro 1') < csv.indexOf('Registro 2')
-      );
+      const titles = result.data.map(row => csv.indexOf(row.titulo));
+      assert(titles[0] >= 0 && titles[0] < titles[1] && titles[1] < titles[2]);
       for (const request of s.requests) {
         assert.equal(request.searchParams.get('tipos_documento'), document_type);
         assert.equal(request.searchParams.get('ordenacao'), order);

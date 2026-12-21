@@ -64,6 +64,7 @@ export const columns = [
 ];
 export const reserved = ['tipos_documento', 'q', 'status', 'ordenacao', 'pagina', 'tam_pagina', 'total'];
 export const documentStatuses = {
+  pcaorgao: ['todos'],
   edital: ['todos', 'recebendo_proposta', 'propostas_encerradas', 'encerradas'],
   ata: ['todos', 'vigente', 'nao_vigente'],
   contrato: ['todos', 'vigente', 'nao_vigente']
@@ -71,6 +72,7 @@ export const documentStatuses = {
 // Opções por documento do portal PNCP: ResultPanel.setOrder/setTabsMissingData.
 const commonOrders = ['-data', 'data', 'relevancia'];
 export const documentOrders = {
+  pcaorgao: [...commonOrders],
   edital: [...commonOrders, 'numero_controle_pncp', '-valor_total_estimado'],
   ata: [...commonOrders],
   contrato: [...commonOrders, 'numero_contratacao', 'numero_controle_pncp', 'data_inicio_vigencia', 'valor_global']
@@ -88,7 +90,8 @@ export const orderLabels = {
 export const documentNames = {
   edital: { singular: 'edital', plural: 'editais', label: 'Editais e Avisos de Contratações' },
   ata: { singular: 'ata', plural: 'atas', label: 'Atas de Registro de Preços' },
-  contrato: { singular: 'contrato', plural: 'contratos', label: 'Contratos' }
+  contrato: { singular: 'contrato', plural: 'contratos', label: 'Contratos' },
+  pcaorgao: { singular: 'plano', plural: 'planos', label: 'Planos de Contratações Anuais (PCA)' }
 };
 const commonColumns = columns.filter(
   c =>
@@ -149,7 +152,24 @@ const ataColumns = [
   column('cancelado', 'Cancelada', 'boolean', { visible: true, domain: 'situacao_ata' }),
   column('permite_adesao', 'Permite adesão', 'boolean', { visible: true })
 ];
-export const columnsFor = type => ({ edital: columns, ata: ataColumns, contrato: contractColumns })[type];
+const pcaColumns = [
+  column('titulo', 'Plano', 'text', { visible: true, width: 160, domain: 'anos' }),
+  column('ano', 'Exercício', 'text', { domain: 'anos' }),
+  column('orgao_nome', 'Órgão', 'text', { visible: true, width: 360, domain: 'orgaos' }),
+  column('orgao_cnpj', 'CNPJ do órgão', 'text', { visible: true, width: 195, mask: 'cnpj' }),
+  column('valor_global', 'Valor planejado (busca)', 'decimal', { visible: true, width: 220 }),
+  column('data_atualizacao_pncp', 'Atualização', 'date', {
+    visible: true,
+    width: 155,
+    native_order: { asc: 'data', desc: '-data' }
+  }),
+  column('data_publicacao_pncp', 'Publicação', 'date', { visible: true, width: 145 }),
+  ...columns.filter(c =>
+    ['id', 'tipo_documento', 'orgao_entidade_esfera_id', 'orgao_entidade_poder_id', 'url_pncp'].includes(c.field)
+  )
+];
+const documentColumns = { edital: columns, ata: ataColumns, contrato: contractColumns, pcaorgao: pcaColumns };
+export const columnsFor = type => documentColumns[type];
 // Implementation availability and sampled live evidence are separate metadata.
 export const documentaryEnabled = [
   'srp',
@@ -297,10 +317,10 @@ export function schema(config) {
     live: true,
     document_types: [
       ...Object.entries(documentNames).map(([id, names]) => ({ id, name: names.label, ...names, enabled: true })),
-      ...['irp', 'pcaorgao'].map(id => ({ id, enabled: false, reason: 'Projeção ainda não implementada.' }))
+      { id: 'irp', enabled: false, reason: 'Projeção ainda não implementada.' }
     ],
     columns,
-    columns_by_document: { edital: columns, ata: ataColumns, contrato: contractColumns },
+    columns_by_document: documentColumns,
     capabilities: capabilities(config),
     statuses: documentStatuses.edital,
     statuses_by_document: documentStatuses,

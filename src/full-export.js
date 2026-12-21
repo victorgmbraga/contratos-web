@@ -117,7 +117,7 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
     assert(
       head.total <= FULL_EXPORT_LIMIT,
       'EXPORT_TOO_BROAD',
-      `A busca retornou ${fmt(head.total)} ${documentNames[query.document_type].plural}; a exportação completa aceita até ${FULL_EXPORT_LIMIT}. Delimite a pesquisa por texto, período de publicação, UF ou órgão.`,
+      `A busca retornou ${fmt(head.total)} ${documentNames[query.document_type].plural}; a exportação completa aceita até ${FULL_EXPORT_LIMIT}. Delimite a pesquisa por ${query.document_type === 'pcaorgao' ? 'ano ou órgão' : 'texto, período de publicação, UF ou órgão'}.`,
       422,
       { source_total: head.total, limit: FULL_EXPORT_LIMIT }
     );
@@ -301,9 +301,22 @@ async function collectExport(service, input, exportOp, budget, onProgress, now) 
       await guard(entry, resource, async () => {
         const records = plain(await pages(entry, identity, resource));
         const hasChildren = type === 'contrato' && childResources.includes(resource);
-        if (hasChildren || ['arquivos', 'atas', 'contratos'].includes(resource)) checkUniqueRecords(records);
+        if (type === 'pcaorgao' || hasChildren || ['arquivos', 'atas', 'contratos'].includes(resource))
+          checkUniqueRecords(records);
         entry.listagens[resource] = records;
         if (resource === 'arquivos') entry.arquivos.push(...records.map(record => fileRecord('arquivos', record)));
+        if (type === 'pcaorgao' && resource === 'unidades')
+          for (const unit of records) {
+            const child = { ...identity, sequencial: unit.sequencial };
+            await guard(entry, `unidades/${unit.sequencial}/detalhes`, async () => {
+              unit.detalhes = withoutEnvelope(plain(await service.documentDetails(child, signal, nextId(), budget)));
+            });
+            await guard(entry, `unidades/${unit.sequencial}/itens`, async () => {
+              const items = await pages(entry, child, 'itens');
+              checkUniqueRecords(items);
+              unit.itens = items.map(item => Object.fromEntries(item.fields.map(f => [f.field, f.value])));
+            });
+          }
         if (hasChildren)
           for (const [position, record] of records.entries()) {
             if (!record.sequencial) {

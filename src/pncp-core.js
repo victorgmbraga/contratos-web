@@ -3,14 +3,9 @@ import { AppError, assert, fail } from './errors.js';
 import { scalarText, itemSituation, decimalText, isPlainObject, documentPortalLink, secretZero } from './adapter.js';
 import { domainAliases, catalogDomains, referenceDomains, partialDomains } from './filter-domains.js';
 import { relatedResources, projectRelated } from './related.js';
-import {
-  documentResources,
-  nativeDocumentPath,
-  projectDocument,
-  recordFields,
-  controlLink
-} from './document-details.js';
+import { resourcesFor, nativeDocumentPath, projectDocument, recordFields, controlLink } from './document-details.js';
 
+import { planDetails, planRow } from './pca.js';
 import { delay } from './operation.js';
 import { itemNumberKey } from './validation.js';
 export { delay, operation } from './operation.js';
@@ -22,15 +17,16 @@ const childSequenceFields = {
   empenhos: 'sequencialEmpenho',
   instrumentocobranca: 'sequencialInstrumentoCobranca'
 };
-const countedResources = ['arquivos', 'historico', 'termos'];
+const countedResources = ['arquivos', 'historico', 'termos', 'unidades', 'itens'];
 const isContractHistory = (document, resource) => document.type === 'contrato' && resource === 'historico';
 function checkResource(document, resource) {
-  assert(
-    documentResources[document.type]?.includes(resource),
-    'NOT_FOUND',
-    'Listagem não disponível para este documento.',
-    404
-  );
+  assert(resourcesFor(document)?.includes(resource), 'NOT_FOUND', 'Listagem não disponível para este documento.', 404);
+}
+function listingPath(document, resource, base, count = false) {
+  const path = nativeDocumentPath(document, base);
+  if (resource === 'unidades') return path + (count ? '/quantidade' : '/consolidado/unidades');
+  if (resource === 'categorias') return path + '/valorescategoriaitem';
+  return path + '/' + resource + (count ? '/quantidade' : '');
 }
 function checkSequence(record, field, expected) {
   assert(
@@ -647,10 +643,14 @@ export class PncpClient {
   async relatedQuantity(document, resource, op) {
     checkResource(document, resource);
     if (!countedResources.includes(resource) || isContractHistory(document, resource)) return null;
-    const path = `${nativeDocumentPath(document, this.config.PNCP_DETAIL_BASE_URL)}/${resource}/quantidade`;
+    const path = listingPath(document, resource, this.config.PNCP_DETAIL_BASE_URL, true);
     return integer(await this.get(path, op), 'Quantidade de registros');
   }
   async document(document, op) {
+    if (document.type === 'pcaorgao') {
+      const path = nativeDocumentPath(document, this.config.PNCP_DETAIL_BASE_URL);
+      return planDetails(document, await this.get(path + '/consolidado', op));
+    }
     assert(['edital', 'ata', 'contrato'].includes(document.type), 'NOT_FOUND', 'Tipo de detalhe não disponível.', 404);
     const base = document.type === 'edital' ? this.config.PNCP_CONSULTATION_BASE_URL : this.config.PNCP_DETAIL_BASE_URL;
     const record = await this.get(nativeDocumentPath(document, base), op);
@@ -673,13 +673,16 @@ export class PncpClient {
   async documentRelatedPage(document, resource, page, size, op, paginationMode, unpagedCache = undefined) {
     checkResource(document, resource);
     if (document.type === 'edital') return this.relatedPage(document, resource, page, size, op);
-    const path = `${nativeDocumentPath(document, this.config.PNCP_DETAIL_BASE_URL)}/${resource}`;
+    const path = listingPath(document, resource, this.config.PNCP_DETAIL_BASE_URL);
     const counted = countedResources.includes(resource),
-      unpaged = resource === 'instrumentocobranca',
+      unpaged = resource === 'instrumentocobranca' || resource === 'categorias',
       contractHistory = isContractHistory(document, resource);
     let total =
       counted && paginationMode !== 'until_empty'
-        ? integer(await this.get(`${path}/quantidade`, op), 'Quantidade de registros')
+        ? integer(
+            await this.get(listingPath(document, resource, this.config.PNCP_DETAIL_BASE_URL, true), op),
+            'Quantidade de registros'
+          )
         : null;
     if (counted && !contractHistory)
       assert(page <= Math.max(1, Math.ceil(total / size)), 'PAGE_OUT_OF_RANGE', 'Página além da listagem atual.', 422, {
@@ -759,6 +762,7 @@ export class PncpClient {
     let projected;
     try {
       projected = data.map(record => {
+        if (document.type === 'pcaorgao') return planRow(document, resource, record);
         if (resource === 'partesenvolvidas') return { fields: recordFields(resource, record) };
         if (Object.hasOwn(childSequenceFields, resource)) {
           const sequence = scalarText(record[childSequenceFields[resource]]);

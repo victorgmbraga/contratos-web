@@ -21,7 +21,11 @@ function optionalDecimal(value) {
   }
 }
 
+export function resourcesFor(document) {
+  return document.type === 'pcaorgao' && document.sequencial ? ['itens'] : documentResources[document.type];
+}
 export const documentResources = {
+  pcaorgao: ['unidades', 'categorias'],
   edital: ['arquivos', 'atas', 'contratos', 'historico'],
   ata: ['partesenvolvidas', 'contratos', 'arquivos', 'historico'],
   contrato: ['empenhos', 'instrumentocobranca', 'termos', 'arquivos', 'historico']
@@ -33,6 +37,7 @@ export function nativeDocumentPath(document, base) {
     'INVALID_DOCUMENT_IDENTITY',
     'Identificadores originais do documento inválidos.'
   );
+  if (type === 'pcaorgao') return `${base}/orgaos/${cnpj}/pca/${ano}${sequencial ? '/' + sequencial : ''}`;
   return `${base}/orgaos/${cnpj}/${type === 'contrato' ? 'contratos' : 'compras'}/${ano}/${type === 'ata' ? `${sequencial_compra}/atas/` : ''}${sequencial}`;
 }
 export { controlDocument };
@@ -395,6 +400,51 @@ const dates = [
   field('usuarioNome', 'Sistema publicador')
 ];
 const definitions = {
+  pcaorgao: [
+    field('anoPca', 'Exercício'),
+    field('razaoSocial', 'Órgão'),
+    field('cnpj', 'CNPJ do órgão', 'cnpj'),
+    field('nomeUnidade', 'Unidade'),
+    field('codigoUnidade', 'Código da unidade'),
+    field('numeroControlePNCP', 'Controle PNCP'),
+    field('valorTotal', 'Valor consolidado', 'decimal'),
+    field('quantidade', 'Itens planejados'),
+    field('dataAtualizacao', 'Atualização', 'datetime'),
+    field('dataPublicacaoPncp', 'Publicação', 'date'),
+    field('municipio', 'Município'),
+    field('uf', 'UF'),
+    field('esfera', 'Esfera'),
+    field('poder', 'Poder'),
+    field('usuario', 'Fonte')
+  ],
+  categorias: [
+    field('categoriaItemNome', 'Categoria'),
+    field('quantidadeItens', 'Itens planejados'),
+    field('valorTotal', 'Valor planejado', 'decimal')
+  ],
+  itens: [
+    field('descricao', 'Descrição'),
+    field('numeroItem', 'Número do item'),
+    field('categoriaItemPcaNome', 'Categoria'),
+    field('dataDesejada', 'Data desejada', 'date'),
+    field('unidadeRequisitante', 'Unidade requisitante'),
+    field('quantidade', 'Quantidade', 'quantity'),
+    field('unidadeFornecimento', 'Unidade de fornecimento'),
+    field('valorUnitario', 'Valor unitário', 'decimal'),
+    field('valorTotal', 'Valor total', 'decimal'),
+    field('valorOrcamentoExercicio', 'Orçamento do exercício', 'decimal'),
+    field('codigoItem', 'Código do item'),
+    field('nomeCatalogo', 'Catálogo'),
+    field('nomeClassificacao', 'Classificação'),
+    field('classificacaoSuperiorCodigo', 'Código da classe'),
+    field('classificacaoSuperiorNome', 'Classe'),
+    field('pdmCodigo', 'Código PDM'),
+    field('pdmDescricao', 'PDM'),
+    field('grupoContratacaoCodigo', 'Código do grupo'),
+    field('grupoContratacaoNome', 'Grupo da contratação'),
+    field('numeroContratacao', 'Contratação'),
+    field('dataAtualizacao', 'Atualização', 'date')
+  ],
   edital: [
     ...organizationFields.filter(f => f.required),
     field('modalidadeNome', 'Modalidade', 'text', true),
@@ -601,7 +651,7 @@ export function recordFields(kind, record) {
         `Campo ${path} não é booleano no PNCP.`,
         502
       );
-    else if (type === 'decimal') value = decimalText(value);
+    else if (type === 'decimal' || type === 'quantity') value = decimalText(value);
     else {
       assert(value == null || scalarText(value) !== null, 'INVALID_UPSTREAM', `Campo ${path} inválido no PNCP.`, 502);
       value = scalarText(value);

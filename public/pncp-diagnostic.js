@@ -8,6 +8,7 @@ const samples = [
     method: 'execute',
     payload: { query: { document_type: type, q: 'software', size: 10 } }
   })),
+  { name: 'Busca PCA', method: 'execute', payload: { query: { document_type: 'pcaorgao', size: 10 } } },
   { name: 'Paginação', method: 'execute', payload: { query: { q: 'software', page: 2, size: 10 } } },
   { name: 'Filtros', method: 'domains', payload: { type: 'edital' } },
   { name: 'Sugestões', method: 'suggest', payload: { type: 'edital', field: 'orgaos', q: 'universidade', size: 5 } },

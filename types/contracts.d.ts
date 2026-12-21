@@ -1,4 +1,4 @@
-export type DocumentType = 'edital' | 'ata' | 'contrato';
+export type DocumentType = 'edital' | 'ata' | 'contrato' | 'pcaorgao';
 export type PageSize = 10 | 25 | 50 | 100;
 export type FilterValue = string | string[] | boolean | number;
 export interface SearchQuery {
@@ -12,6 +12,7 @@ export interface SearchQuery {
   size: PageSize;
 }
 export type DocumentIdentity =
+  | { type: 'pcaorgao'; cnpj: string; ano: string; sequencial?: string }
   | { type: 'edital' | 'contrato'; cnpj: string; ano: string; sequencial: string }
   | { type: 'ata'; cnpj: string; ano: string; sequencial: string; sequencial_compra: string };
 export interface DetailSelection {

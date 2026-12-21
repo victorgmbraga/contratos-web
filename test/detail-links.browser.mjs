@@ -39,6 +39,28 @@ const waitTab = tab =>
 const calls = method => requests.filter(message => message.method === method).length;
 
 try {
+  await page.goto(base + '?tipos_documento=pcaorgao');
+  await page.locator('.results-row button').filter({ hasText: 'PCA 2026' }).first().click();
+  await waitLoaded();
+  assert.match(await page.locator('#detail-panel-detalhes').innerText(), /difere do consolidado/);
+  await page.locator('#detail-tab-categorias').click();
+  assert.match(await page.locator('#detail-panel-categorias').innerText(), /Material/);
+  await page.locator('#detail-tab-unidades').click();
+  await page.getByRole('button', { name: 'Ver itens da unidade' }).click();
+  await waitLoaded();
+  await waitTab('itens');
+  assert.equal(new URL(page.url()).searchParams.get('detalhe'), 'pcaorgao/00000000000000/2026/7');
+  await page.getByRole('button', { name: 'Próxima página de Itens planejados' }).click();
+  await page.getByText('Caderno 11', { exact: true }).waitFor();
+  await page.locator('#details-back').click();
+  await waitTab('unidades');
+  await page.goBack();
+  await waitTab('itens');
+  await page.reload();
+  await waitLoaded();
+  await waitTab('itens');
+  assert.equal(await page.locator('#detail-panel-itens .related-card').count(), 10);
+  console.log('PASS PCA por órgão, categorias, itens da unidade, paginação e link direto');
   for (const [type, identity, tab, resources] of [
     ['edital', 'edital/00000000000000/2026/1', 'itens', 4],
     ['ata', 'ata/00000000000000/2026/1/1', 'partesenvolvidas', 4],

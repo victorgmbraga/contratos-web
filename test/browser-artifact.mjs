@@ -240,6 +240,7 @@ try {
           filters = completed.samples.find(sample => sample.name === 'Filtros'),
           commitmentList = completed.samples.find(sample => sample.name === 'contrato / empenhos'),
           commitmentChild = completed.samples.find(sample => sample.name === 'Registro filho / empenhos');
+        assert.equal(completed.samples.find(sample => sample.name === 'Busca PCA').ok, true);
         assert.equal(history.ok, true);
         assert.equal(history.total, null);
         assert.equal(filters.ok, true);

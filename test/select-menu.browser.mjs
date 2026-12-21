@@ -90,8 +90,8 @@ try {
   assert.equal(await page.locator('#document-type').inputValue(), 'edital');
   await control('document-type').press('Enter');
   await ready();
-  assert.equal(await page.locator('#document-type').inputValue(), 'contrato');
-  assert.equal(new URL(page.url()).searchParams.get('tipos_documento'), 'contrato');
+  assert.equal(await page.locator('#document-type').inputValue(), 'pcaorgao');
+  assert.equal(new URL(page.url()).searchParams.get('tipos_documento'), 'pcaorgao');
   const before = page.url();
   await control('document-type').press('Space');
   await control('document-type').press('Home');

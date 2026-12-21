@@ -76,13 +76,14 @@ Cada decisão registra o contexto, a escolha e suas consequências. Novas decis�
 | [`src/pncp-core.js`](../src/pncp-core.js) | Serialização, fila, ritmo, tentativas, leitura incremental, normalização e caminhos PNCP |
 | [`src/exact-json.js`](../src/exact-json.js) | Parser JSON com pilha explícita, validação da gramática e representação exata dos números |
 | [`src/query-core.js`](../src/query-core.js) | Pesquisa, validação de domínios, metadados, detalhes e coleta por páginas |
+| [`src/pca.js`](../src/pca.js) | Validação da identidade de planos por órgão e unidade, projeção dos consolidados, categorias e itens |
 | [`src/csv.js`](../src/csv.js) | Codificação UTF-8 com BOM, CRLF, escape e orçamento por byte |
 | [`src/full-export.js`](../src/full-export.js) | Exportação completa: coleta dos detalhes de até 100 documentos num JSON, com os links dos arquivos |
-| [`src/adapter.js`](../src/adapter.js), [`src/related.js`](../src/related.js), [`src/document-details.js`](../src/document-details.js) | Projeções, precisão, identidades e links seguros para os três tipos e registros filhos |
+| [`src/adapter.js`](../src/adapter.js), [`src/related.js`](../src/related.js), [`src/document-details.js`](../src/document-details.js) | Projeções, precisão, identidades e links seguros para os quatro tipos e registros filhos |
 | [`src/browser/client.js`](../src/browser/client.js) | Configuração pública e transporte fetch nativo sem credenciais |
 | [`src/browser/runtime.js`](../src/browser/runtime.js), [`worker.js`](../src/browser/worker.js) | Serviço no Worker, métodos permitidos, operações, progresso, erros serializados e buffers transferíveis |
 | [`src/browser/service.js`](../src/browser/service.js), [`protocol.js`](../src/browser/protocol.js) | Ponte por ID, versão, cancelamento local, descarte de respostas tardias e recuperação de falha |
-| [`src/browser/filter-options-cache.js`](../src/browser/filter-options-cache.js), [`options-db.js`](../src/browser/options-db.js) | Pré-carregamento dos domínios dos três tipos, cache local com validade de 4 horas, deduplicação, opções dependentes de normativos e fallback em IndexedDB quando o `localStorage` não está disponível |
+| [`src/browser/filter-options-cache.js`](../src/browser/filter-options-cache.js), [`options-db.js`](../src/browser/options-db.js) | Pré-carregamento dos domínios de edital, ata e contrato, opções do PCA sob demanda, cache local com validade de 4 horas, deduplicação, opções dependentes de normativos e fallback em IndexedDB quando o `localStorage` não está disponível |
 | [`src/browser/filter-label-cache.js`](../src/browser/filter-label-cache.js) | Nomes de opções selecionadas, persistidos por tipo documental, campo e ID para restaurar a apresentação após recarregar |
 | [`src/browser/recent-filter-options.js`](../src/browser/recent-filter-options.js) | Opções escolhidas recentemente nos campos com sugestão, por campo, mostradas antes da busca de três caracteres |
 | [`public/municipality-catalog.js`](../public/municipality-catalog.js), [`municipality-search.js`](../public/municipality-search.js), [`municipios-ibge.json`](../public/municipios-ibge.json) | Relação de municípios do IBGE carregada sob demanda, busca local e rótulos `Município/UF` dos filtros por código IBGE |

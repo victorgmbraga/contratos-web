@@ -16,7 +16,7 @@ export function createExportIdentityCheck(requireSearchId = false) {
         identity.type,
         identity.cnpj,
         identity.ano,
-        BigInt(identity.sequencial),
+        identity.sequencial === undefined ? '' : BigInt(identity.sequencial),
         identity.type === 'ata' ? BigInt(identity.sequencial_compra) : ''
       ].join('/');
     assert(

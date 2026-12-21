@@ -150,11 +150,13 @@ const differsSequence = (value, expected) => {
   const sequence = value?.replace(/^0+/, '');
   return /^\d+$/.test(sequence || '') && sequence !== expected;
 };
-export function documentPortalLink({ type, cnpj, ano, sequencial, sequencial_compra = null }) {
+export function documentPortalLink({ type, cnpj, ano, sequencial = undefined, sequencial_compra = null }) {
+  if (type === 'pcaorgao') return `https://pncp.gov.br/app/pca/${cnpj}/${ano}`;
   return `https://pncp.gov.br/app/${portalPath(type)}/${cnpj}/${ano}/${type === 'ata' ? `${unpadSequence(sequencial_compra)}/` : ''}${unpadSequence(sequencial)}`;
 }
 export function validDocumentIdentity(document, type = document.type) {
   const { cnpj, ano, sequencial, sequencial_compra } = document;
+  if (type === 'pcaorgao') return isCnpj(cnpj) && year(ano) && (sequencial === undefined || positive(sequencial));
   return (
     ['edital', 'ata', 'contrato'].includes(type) &&
     isCnpj(cnpj) &&
@@ -174,6 +176,12 @@ function indexedDocumentIdentity(raw, url) {
     ano: scalarText(raw.ano),
     sequencial: scalarText(raw.numero_sequencial)
   };
+  if (type === 'pcaorgao') {
+    const plan = { type, cnpj: purchase.cnpj, ano: purchase.ano };
+    if (!validDocumentIdentity(plan)) return null;
+    const route = url.split(/[?#]/)[0].replace(/\/+$/, '');
+    return route === 'https://pncp.gov.br/app' || route === documentPortalLink(plan) ? plan : conflictingIdentity;
+  }
   const document = ata ? { type, ...purchase, sequencial_compra } : { type, ...purchase };
   const control = controlDocument(raw.numero_controle_pncp);
   const route = url.match(
@@ -313,6 +321,12 @@ function projectRow(raw, identify, includeRaw) {
       result[name] = text(name);
     assert(raw.srp == null || typeof raw.srp === 'boolean', 'INVALID_UPSTREAM', 'srp não é booleano no PNCP.', 502);
     result.srp = raw.srp ?? null;
+  }
+  if (raw.document_type === 'pcaorgao') {
+    result.ano = scalarText(raw.ano);
+    result.titulo = result.ano ? `PCA ${result.ano}` : result.titulo;
+    result.valor_global = decimalText(raw.valor_global);
+    if (document) result._identity = `pcaorgao:${document.cnpj}/${document.ano}`;
   }
   if (raw.document_type === 'ata')
     for (const field of ['cancelado', 'permite_adesao']) {

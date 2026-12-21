@@ -29,7 +29,7 @@ export function readQueryUrl(href, schema, size = 100) {
   assert(
     schema.document_types.some(document => document.enabled && document.id === type),
     'DOCUMENT_TYPE_UNAVAILABLE',
-    'Escolha edital, ata ou contrato.'
+    'Escolha edital, ata, contrato ou PCA.'
   );
   for (const cap of filterCapabilities(schema)) {
     if (!params.has(cap.name)) continue;

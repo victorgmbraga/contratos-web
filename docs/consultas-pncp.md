@@ -1,6 +1,6 @@
 # Serviço do navegador e consultas ao PNCP
 
-Este guia descreve `service.call(method, payload, {signal, onProgress})`, usado pela interface para comunicar-se com o Web Worker. A hospedagem entrega arquivos estáticos. Os formatos de critérios e dados usam `api_version: "2.0"`, com `edital`, `ata` e `contrato`.
+Este guia descreve `service.call(method, payload, {signal, onProgress})`, usado pela interface para comunicar-se com o Web Worker. A hospedagem entrega arquivos estáticos. Os formatos de critérios e dados usam `api_version: "2.0"`, com `edital`, `ata`, `contrato` e `pcaorgao`.
 
 O Worker consulta `https://pncp.gov.br/api/search` para pesquisa, filtros e sugestões, `https://pncp.gov.br/api/consulta/v1` para os campos documentais de editais e `https://pncp.gov.br/api/pncp/v1` para os demais detalhes, listagens e catálogos. A [arquitetura](arquitetura.md) descreve a ponte e o [guia de configuração](configuracao.md) informa os limites públicos.
 
@@ -13,7 +13,7 @@ O Worker consulta `https://pncp.gov.br/api/search` para pesquisa, filtros e suge
 | `details` | `{document, page, size}` | Quantidade e página de itens de contratação |
 | `itemResults` | `{document, item}` | Resultados homologados de um item de contratação |
 | `related` | `{document, resource, page, size}` | Listagem vinculada a uma contratação |
-| `documentDetails` | `{document}` | Campos documentais de edital, ata ou contrato |
+| `documentDetails` | `{document}` | Campos documentais de edital, ata, contrato ou PCA |
 | `documentRelated` | `{document, resource, page, size, pagination_mode?}` | Listagem dos detalhes de qualquer tipo documental |
 | `contractChild` | `{document, resource, sequence}` | Detalhes do registro filho de contrato |
 | `export` | `{query, scope?}` | Buffers CSV (`ArrayBuffer[]`), nome, MIME e metadados compactos |
@@ -28,9 +28,9 @@ Esses métodos são locais, não URLs HTTP. Campos e métodos desconhecidos são
 | Campo | Padrão | Valores aceitos |
 | --- | --- | --- |
 | `api_version` | `"2.0"` | `"2.0"` |
-| `document_type` | `"edital"` | `"edital"`, `"ata"` ou `"contrato"` |
+| `document_type` | `"edital"` | `"edital"`, `"ata"`, `"contrato"` ou `"pcaorgao"` |
 | `q` | `""` | Texto de até 1.000 caracteres |
-| `status` | `"todos"` | Em edital: `"todos"`, `"recebendo_proposta"`, `"propostas_encerradas"` (em julgamento), `"encerradas"`; em ata e contrato: `"todos"`, `"vigente"`, `"nao_vigente"` |
+| `status` | `"todos"` | Em edital: `"todos"`, `"recebendo_proposta"`, `"propostas_encerradas"` (em julgamento), `"encerradas"`; em ata e contrato: `"todos"`, `"vigente"`, `"nao_vigente"`. No PCA, apenas `"todos"` |
 | `pncp_filters` | `{}` | Objeto de filtros habilitados |
 | `order` | `"-data"` | Critério nativo compatível com o tipo documental, conforme a tabela abaixo |
 | `page` | `1` | Inteiro positivo; `page × size` não pode superar 10.000 |
@@ -42,6 +42,22 @@ O cliente serializa os controles como `tipos_documento`, `q`, `status`, `ordenac
 
 A pesquisa usa `/api/search` sem barra final. [Comunicado técnico nº 11/26 do PNCP](https://www.gov.br/pncp/pt-br/central-de-conteudo/comunicados/2026/no-11-26-atualizacao-tecnica-plataformas-adaptem-as-urls-usadas-para-acessar-as-apis-do-pncp).
 
+### Planos de contratações anuais
+
+A pesquisa `pcaorgao` aceita `anos`, `orgaos`, `esferas` e `poderes`. A identidade do plano é `{type: "pcaorgao", cnpj, ano}`. A unidade acrescenta `sequencial` com o valor de `sequencialPca`. Esse número difere do código da unidade.
+
+As rotas abaixo são relativas a `/api/pncp/v1/orgaos/{cnpj}/pca/{ano}`.
+
+| Dados | Rota | Paginação |
+| --- | --- | --- |
+| Consolidado do órgão | `/consolidado` | Registro único |
+| Categorias | `/valorescategoriaitem` | Lista paginada localmente |
+| Unidades | `/consolidado/unidades` | `pagina` e `tamanhoPagina`, total em `/quantidade` |
+| Consolidado da unidade | `/{sequencial}/consolidado` | Registro único |
+| Itens | `/{sequencial}/itens` | `pagina` e `tamanhoPagina`, total em `/{sequencial}/itens/quantidade` |
+
+O CSV preserva `valor_global` do índice. O JSON completo registra também `valorTotal` nos detalhes consolidados, as categorias em `listagens.categorias` e os dados de cada unidade em `listagens.unidades[].detalhes` e `listagens.unidades[].itens`. Uma falha na coleta de itens é registrada em `erros` com o sequencial da unidade.
+
 ### Ordenações por tipo de documento
 
 O seletor usa as opções oferecidas pelo portal oficial em [editais](https://pncp.gov.br/app/editais), [atas](https://pncp.gov.br/app/atas) e [contratos](https://pncp.gov.br/app/contratos). A interface, a validação de consultas e os parâmetros da URL usam o mesmo catálogo.
@@ -50,6 +66,7 @@ O seletor usa as opções oferecidas pelo portal oficial em [editais](https://pn
 | --- | --- |
 | Todos | `-data` (mais recentes), `data` (mais antigas), `relevancia` (relevância, com ou sem texto de busca). `data` e `-data` seguem a data de atualização do registro no PNCP, não a de publicação; por isso a ordenação pelo título da tabela fica na coluna Atualização |
 | Edital | `numero_controle_pncp` (controle PNCP), `-valor_total_estimado` (valor total estimado) |
+| PCA | Apenas as ordenações comuns |
 | Ata | Apenas as ordenações comuns (`-data`, `data`, `relevancia`), seguindo o portal oficial |
 | Contrato | `numero_contratacao` (número da contratação), `numero_controle_pncp` (controle PNCP), `data_inicio_vigencia` (início da vigência), `valor_global` (valor global) |
 
@@ -61,13 +78,13 @@ Os parâmetros GET da página são lidos pela interface estática. Os critérios
 
 | Parâmetro | Padrão | Formato |
 | --- | --- | --- |
-| `tipos_documento` | `edital` | Um tipo: `edital`, `ata` ou `contrato` |
+| `tipos_documento` | `edital` | Um tipo: `edital`, `ata`, `contrato` ou `pcaorgao` |
 | `q` | Vazio | Texto de até 1.000 caracteres, codificado pela URL |
 | `status` | `todos` | Status temporal compatível com o tipo documental |
 | `ordenacao` | `-data` | Código da tabela de ordenações, compatível com `tipos_documento` |
 | `pagina` | `1` | Inteiro de 1 a 100; a interface usa 100 registros por página |
 | Nome de filtro habilitado | Ausente | Tipo e compatibilidade publicados no catálogo |
-| `detalhe` | Ausente, painel fechado | `edital/{cnpj}/{ano}/{sequencial}`, `contrato/{cnpj}/{ano}/{sequencial}` ou `ata/{cnpj}/{anoCompra}/{sequencialCompra}/{sequencialAta}` |
+| `detalhe` | Ausente, painel fechado | `edital/{cnpj}/{ano}/{sequencial}`, `contrato/{cnpj}/{ano}/{sequencial}`, `ata/{cnpj}/{anoCompra}/{sequencialCompra}/{sequencialAta}`, `pcaorgao/{cnpj}/{ano}` ou `pcaorgao/{cnpj}/{ano}/{sequencialPca}` |
 | `aba` | `detalhes`, quando há `detalhe` | Identificador de aba compatível com o documento selecionado |
 
 Listas aceitam `ufs=SP%7CDF` ou parâmetros repetidos como `ufs=SP&ufs=DF`; a URL gerada usa uma única lista separada por pipe e codificada uma vez. Booleanos exigem `true` ou `false`, inclusive quando o valor é Não. Inteiros preservam zero; decimais são strings com ponto, sem perda de precisão; IDs e código IBGE preservam zeros à esquerda. Datas usam `AAAA-MM-DD`. Controles e filtros de valor único não aceitam parâmetros repetidos. Filtros sem valor, tipos incompatíveis, datas inválidas e intervalos invertidos produzem aviso e impedem a pesquisa inicial. `q` aceita texto vazio.
@@ -80,6 +97,8 @@ Abrir um documento escreve `detalhe` e `aba`; clicar em outra aba ou selecioná-
 
 | Tipo selecionado em `detalhe` | Valores de `aba` |
 | --- | --- |
+| `pcaorgao` sem sequencial | `detalhes`, `unidades`, `categorias` |
+| `pcaorgao` com sequencial | `detalhes`, `itens` |
 | `edital` | `detalhes`, `itens`, `arquivos`, `atas`, `contratos`, `historico` |
 | `ata` | `detalhes`, `partesenvolvidas`, `contratos`, `arquivos`, `historico` |
 | `contrato` | `detalhes`, `empenhos`, `instrumentocobranca`, `termos`, `arquivos`, `historico` |
@@ -158,7 +177,7 @@ Booleanos exigem valores JSON, sem aspas: `false` é enviado ao PNCP como `false
 
 Filtros de itens selecionam **contratações** na busca nativa. Tabela e CSV continuam contendo uma linha por contratação. Os detalhes exibem todos os itens, inclusive os que não satisfazem os critérios. Uma condição verdadeira na busca pode coexistir com itens que a informam como falsa nos detalhes. Não há garantia de que condições diferentes incidam sobre o mesmo item; a aplicação não aplica um refinamento local para impor essa correlação. Os nomes enviados à busca continuam sendo `categorias_leilao` e `beneficios`, embora os domínios usem aliases.
 
-`service.call("schema", {})` informa `columns`, `columns_by_document`, `capabilities`, `statuses`, `statuses_by_document`, `orders`, `orders_by_document`, `order_labels` e `limits`. O catálogo em [`src/pncp-arguments.json`](../src/pncp-arguments.json) contém 91 argumentos: sete controles reservados ao adaptador e 84 filtros. São 72 aplicáveis a edital, 24 a ata e 31 a contrato. `columns`, `statuses` e `orders` usam os padrões de edital; os mapas por documento fornecem os valores próprios de cada tipo, e `order_labels` contém os nomes exibidos no seletor. A compatibilidade de filtros é definida por `documents`.
+`service.call("schema", {})` informa `columns`, `columns_by_document`, `capabilities`, `statuses`, `statuses_by_document`, `orders`, `orders_by_document`, `order_labels` e `limits`. O catálogo em [`src/pncp-arguments.json`](../src/pncp-arguments.json) contém 91 argumentos: sete controles reservados ao adaptador e 84 filtros. São 72 aplicáveis a edital, 24 a ata, 31 a contrato e 4 a PCA. `columns`, `statuses` e `orders` usam os padrões de edital; os mapas por documento fornecem os valores próprios de cada tipo, e `order_labels` contém os nomes exibidos no seletor. A compatibilidade de filtros é definida por `documents`.
 
 Atas aceitam `ufs`, `orgaos`, `unidades`, `municipios`, `esferas`, `poderes`, `anos`, `modalidades`, `tipos`, `permite_adesao`, `data_publicacao_inicio/fim`, `data_assinatura_inicio/fim` e `data_inicio_vigencia_inicio/fim`. A atualização da busca de atas inclui `fontes`, `normativos_base`, `amparos_legais`, `modos_disputa`, `partes_envolvidas`, `situacao_ata` e `data_fim_vigencia_inicio/fim`. [Comunicado nº 12/26 do PNCP](https://www.gov.br/pncp/pt-br/central-de-conteudo/comunicados/2026/no-12-26-novidade-no-pncp-paginas-de-busca-serao-atualizadas-na-quarta-feira-25-11).
 
@@ -191,7 +210,7 @@ Os campos documentais são definidos em [`src/schema.js`](../src/schema.js). Cad
 
 ## Domínios e sugestões
 
-`service.call("domains", {type, normatives, field})` aceita `type: "edital"`, `"ata"` ou `"contrato"`, `normatives` como lista de IDs e `field` com o nome de um filtro que possui domínio. Campos desconhecidos ou incompatíveis com o documento são rejeitados. Retorna `filters`, `warnings`, `partial_domains`, `request_id` e `queried_at`. As opções são normalizadas para `{id, label}`. Anos são preservados como fornecidos pelo PNCP, inclusive fora do formato `AAAA`, e podem ser selecionados, compartilhados na URL e usados na pesquisa e no CSV. Os valores são enviados à fonte como strings, sem conversão para número ou preenchimento com zeros.
+`service.call("domains", {type, normatives, field})` aceita `type: "edital"`, `"ata"`, `"contrato"` ou `"pcaorgao"`, `normatives` como lista de IDs e `field` com o nome de um filtro que possui domínio. Campos desconhecidos ou incompatíveis com o documento são rejeitados. Retorna `filters`, `warnings`, `partial_domains`, `request_id` e `queried_at`. As opções são normalizadas para `{id, label}`. Anos são preservados como fornecidos pelo PNCP, inclusive fora do formato `AAAA`, e podem ser selecionados, compartilhados na URL e usados na pesquisa e no CSV. Os valores são enviados à fonte como strings, sem conversão para número ou preenchimento com zeros.
 
 Sem `field`, ou com um filtro da busca, a origem é `/api/search/filters`. Para os campos abaixo, apenas o catálogo solicitado é consultado:
 
@@ -206,7 +225,7 @@ Opções desses catálogos podem incluir `active: false`; a interface identifica
 
 Domínios fechados são conferidos pelo Worker antes da pesquisa e da exportação. Reservas/remanescentes usam a enumeração fixa do portal, com `domain_source: reference` e sem requisição externa para obter essas opções. Entre os domínios parciais com sugestões estão sistemas de origem, partes envolvidas, sub-rogação, fornecedores, municípios de fornecedores e unidades de medida. O `/api/search/suggest` exige ao menos três caracteres em `q` e responde 400 a termos menores. A interface usa a relação local do IBGE para os municípios e mostra as opções usadas recentemente nos demais campos.
 
-Na inicialização, a interface pré-carrega em segundo plano as opções de `edital`, `ata` e `contrato`, os quatro catálogos compartilhados e a referência fixa. São oito operações locais `domains`, sete delas com consulta externa quando não há cache válido. As listas normalizadas ficam no `localStorage` por 4 horas desde o carregamento, sem renovar a validade em leituras. Abrir o modal preenche todos os filtros compatíveis usando essas listas; entradas vencidas são descartadas e obtidas novamente na inicialização ou no próximo uso. Falhas de uma lista não bloqueiam os demais campos; o campo afetado mostra o erro e permite tentar novamente. Quando o armazenamento local falha, a interface tenta IndexedDB e recorre à memória se ambos falharem. Na mesma aba, a validação de domínios reutiliza as respostas já obtidas pelo Worker, inclusive requisições em andamento. Se a operação que iniciou a requisição for interrompida por cancelamento, prazo ou limite próprio, quem ainda aguarda pode consultar o domínio novamente dentro do seu prazo. Ao recarregar, o Worker inicia seu próprio cache vazio.
+As opções do PCA são carregadas sob demanda. Na inicialização, a interface pré-carrega em segundo plano as opções de `edital`, `ata` e `contrato`, os quatro catálogos compartilhados e a referência fixa. São oito operações locais `domains`, sete delas com consulta externa quando não há cache válido. As listas normalizadas ficam no `localStorage` por 4 horas desde o carregamento, sem renovar a validade em leituras. Abrir o modal preenche todos os filtros compatíveis usando essas listas; entradas vencidas são descartadas e obtidas novamente na inicialização ou no próximo uso. Falhas de uma lista não bloqueiam os demais campos; o campo afetado mostra o erro e permite tentar novamente. Quando o armazenamento local falha, a interface tenta IndexedDB e recorre à memória se ambos falharem. Na mesma aba, a validação de domínios reutiliza as respostas já obtidas pelo Worker, inclusive requisições em andamento. Se a operação que iniciou a requisição for interrompida por cancelamento, prazo ou limite próprio, quem ainda aguarda pode consultar o domínio novamente dentro do seu prazo. Ao recarregar, o Worker inicia seu próprio cache vazio.
 
 Ao alterar normativos, a interface obtém os amparos do cache específico do tipo e conjunto de normativos ou faz uma consulta ao PNCP. Atualiza as opções, preserva os amparos válidos e remove os incompatíveis com aviso. Essas listas dependentes são carregadas sob demanda e têm a mesma validade de 4 horas; as demais opções reutilizam o domínio inicial. Enquanto essa conferência está em andamento, **Aplicar e pesquisar** e a seleção de amparos ficam desabilitados. Se houver amparos selecionados e a conferência falhar, a aplicação dos critérios permanece bloqueada; use o X do campo para remover o filtro de amparo ou tente novamente.
 
@@ -214,7 +233,7 @@ Ao alterar normativos, a interface obtém os amparos do cache específico do tip
 
 | Parâmetro | Regra |
 | --- | --- |
-| `type` | Obrigatório: `edital`, `ata` ou `contrato` |
+| `type` | Obrigatório: `edital`, `ata`, `contrato` ou `pcaorgao` |
 | `field` | Obrigatório: filtro compatível com o tipo documental e com `domain_kind: suggest` |
 | `q` | Texto entre 3 e 128 caracteres |
 | `size` | Obrigatório: inteiro de 1 a 20; a interface envia `20` |
@@ -266,6 +285,8 @@ A suíte de navegador usa dados sintéticos próprios (`test/demo-fixtures.js`),
 | --- | --- | --- | --- |
 | Edital | `{type: "edital", cnpj, ano, sequencial}` | `PNCP_CONSULTATION_BASE_URL` | `/orgaos/{cnpj}/compras/{ano}/{sequencial}` |
 | Ata | `{type: "ata", cnpj, ano, sequencial_compra, sequencial}` | `PNCP_DETAIL_BASE_URL` | `/orgaos/{cnpj}/compras/{anoCompra}/{sequencialCompra}/atas/{sequencialAta}` |
+| PCA do órgão | `{type: "pcaorgao", cnpj, ano}` | `PNCP_DETAIL_BASE_URL` | `/orgaos/{cnpj}/pca/{ano}/consolidado` |
+| PCA da unidade | `{type: "pcaorgao", cnpj, ano, sequencial}` | `PNCP_DETAIL_BASE_URL` | `/orgaos/{cnpj}/pca/{ano}/{sequencial}/consolidado` |
 | Contrato | `{type: "contrato", cnpj, ano, sequencial}` | `PNCP_DETAIL_BASE_URL` | `/orgaos/{cnpj}/contratos/{ano}/{sequencial}` |
 
 A pesquisa fornece `_document` com os identificadores originais e o tipo. Em atas, `numero_sequencial_compra_ata` identifica a compra e `numero_sequencial` identifica a ata; o ano da rota é o da compra. Quando a URL original de detalhamento é fornecida, seu ano tem precedência sobre `ano` da busca, após conferir CNPJ e os dois sequenciais. Uma URL conflitante torna a identidade indisponível. O ano da ata pode ser diferente. Em contratos, o sequencial é do contrato. `_purchase` é exclusivo de editais e não permite consultar itens com um sequencial de ata ou contrato.

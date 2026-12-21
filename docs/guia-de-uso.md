@@ -4,13 +4,22 @@ Este guia explica como pesquisar no [Contratos Web](https://contratos-web.net.br
 
 ## Escolher o tipo de documento
 
-O seletor ao lado da busca alterna entre três tipos:
+O seletor ao lado da busca alterna entre quatro tipos:
 
 - **Editais**: editais e avisos de contratações (licitações, dispensas e inexigibilidades);
 - **Atas**: atas de registro de preços;
 - **Contratos**: contratos e empenhos.
+- **PCA** reúne os planos de contratações anuais de cada órgão.
 
 Cada tipo tem colunas, filtros e ordenações próprios. Trocar o tipo reinicia os critérios.
+
+## Consultar um plano de contratações anual
+
+1. Selecione **PCA** ou [abra a busca de planos](https://contratos-web.net.br/?tipos_documento=pcaorgao). Pesquise pelo nome do órgão. Em **Filtros**, escolha **Ano** para limitar o exercício. Também é possível filtrar por órgão, esfera e poder.
+2. Abra o plano. **Detalhes** mostra o valor consolidado e a quantidade de itens. A tabela usa o valor do índice de busca. Se o PNCP atualizar as duas fontes em momentos diferentes, o painel avisa quando os valores divergem.
+3. Consulte **Categorias** para ver os totais por tipo de despesa. Em **Unidades**, escolha **Ver itens da unidade** para consultar descrições, quantidades, datas desejadas e valores informados. Use **Voltar** para retornar ao plano. A URL permite compartilhar a unidade e a aba aberta.
+
+O CSV contém uma linha por órgão e exercício. Para obter os itens, delimite a busca e escolha **Exportação completa**. O JSON organiza os itens por unidade. Planos muito grandes podem ultrapassar os limites de coleta mesmo quando a busca retorna um único órgão. Confira os avisos e a seção `erros` no arquivo. O planejamento pode mudar ao longo do exercício e não garante a abertura de uma licitação.
 
 ## Pesquisar
 

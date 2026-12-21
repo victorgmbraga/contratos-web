@@ -7,7 +7,12 @@ function everyItem(list, check) {
   return true;
 }
 export function validateDocumentType(type) {
-  assert(Object.hasOwn(documentStatuses, type), 'DOCUMENT_TYPE_UNAVAILABLE', 'Escolha edital, ata ou contrato.', 409);
+  assert(
+    Object.hasOwn(documentStatuses, type),
+    'DOCUMENT_TYPE_UNAVAILABLE',
+    'Escolha edital, ata, contrato ou PCA.',
+    409
+  );
   return type;
 }
 export function validateDomains(type, normatives, field, config) {
@@ -53,7 +58,7 @@ export function validateSuggest(type, field, text, size, config) {
     'Sugestões exigem 3–128 caracteres e tamanho de 1–20.'
   );
 }
-export function validateDocument(document, allowed = ['edital', 'ata', 'contrato']) {
+export function validateDocument(document, allowed = Object.keys(documentStatuses)) {
   const type = allowed.length === 1 && allowed[0] === 'edital' ? (document?.type ?? 'edital') : document?.type;
   assert(
     isPlainObject(document) && allowed.includes(type) && validDocumentIdentity(document, type),
@@ -272,7 +277,7 @@ function validateQueryWith(input, caps, statuses, orders, maxQueryText, defaultS
   assert(
     typeof q.document_type === 'string' && Object.hasOwn(statuses, q.document_type),
     'DOCUMENT_TYPE_UNAVAILABLE',
-    'Escolha editais (edital), atas (ata) ou contratos (contrato).',
+    'Escolha editais (edital), atas (ata), contratos (contrato) ou planos (pcaorgao).',
     409
   );
   assert(

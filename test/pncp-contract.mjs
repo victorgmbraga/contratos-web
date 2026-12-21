@@ -60,7 +60,7 @@ for (const [label, run] of [
 ])
   check(`CORS em ${label} a partir da origem publicada`, () => checkCors(run, { signal }));
 
-for (const type of ['edital', 'ata', 'contrato']) {
+for (const type of ['edital', 'ata', 'contrato', 'pcaorgao']) {
   check(`Busca e colunas padrão de ${type}`, async () => {
     const result = await call('execute', { query: { document_type: type, size: 100 } });
     expect(

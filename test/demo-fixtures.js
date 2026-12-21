@@ -551,12 +551,55 @@ export function demoRelated(purchase, resource) {
         };
   });
 }
+const plan = {
+  cnpj: '00000000000000',
+  anoPca: 2026,
+  razaoSocial: 'Prefeitura de Exemplo',
+  quantidade: 11,
+  valorTotal: '120.0000'
+};
+const unit = {
+  ...plan,
+  sequencialPca: 7,
+  nomeUnidade: 'Secretaria de Educação',
+  numeroControlePNCP: '00000000000000-0-000007/2026'
+};
+export const demoPlan = {
+  id: 'pca1',
+  document_type: 'pcaorgao',
+  ano: '2026',
+  orgao_cnpj: plan.cnpj,
+  orgao_nome: plan.razaoSocial,
+  valor_global: '110.00',
+  item_url: '/pca/00000000000000/2026'
+};
 export function demoFetch(url) {
   const u = new URL(url),
     p = u.searchParams;
   let result;
   const catalog = u.pathname.split('/').at(-1);
-  if (Object.hasOwn(catalogs, catalog)) result = catalogs[catalog];
+  if (u.pathname.startsWith('/api/pncp/v1/orgaos/00000000000000/pca/2026/')) {
+    const page = Number(p.get('pagina')),
+      size = Number(p.get('tamanhoPagina'));
+    result = {
+      consolidado: plan,
+      quantidade: 1,
+      'consolidado/unidades': [unit],
+      valorescategoriaitem: [
+        { categoriaItemId: 1, categoriaItemNome: 'Material', quantidadeItens: 11, valorTotal: plan.valorTotal }
+      ],
+      '7/consolidado': unit,
+      '7/itens/quantidade': 11,
+      '7/itens': Array.from({ length: 11 }, (_, i) => ({
+        ...unit,
+        numeroItem: i + 1,
+        descricao: `Caderno ${i + 1}`,
+        quantidade: '3.5000',
+        valorUnitario: '3.4500',
+        dataDesejada: '2026-03-01'
+      })).slice((page - 1) * size, page * size)
+    }[u.pathname.split('/2026/')[1]];
+  } else if (Object.hasOwn(catalogs, catalog)) result = catalogs[catalog];
   else if (u.pathname.endsWith('/filters'))
     result = {
       filters: {
@@ -670,7 +713,9 @@ export function demoFetch(url) {
     result = (demoItems[index] || []).slice((page - 1) * size, page * size);
   } else {
     let docs =
-      { edital: demoDocuments, ata: demoAtas, contrato: demoContracts }[p.get('tipos_documento')] || demoDocuments;
+      { edital: demoDocuments, ata: demoAtas, contrato: demoContracts, pcaorgao: [demoPlan] }[
+        p.get('tipos_documento')
+      ] || demoDocuments;
     // Contract status is simulated at the dataset's fixed reference date.
     if (['ata', 'contrato'].includes(p.get('tipos_documento')) && ['vigente', 'nao_vigente'].includes(p.get('status')))
       docs = docs.filter(

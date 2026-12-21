@@ -127,13 +127,19 @@ try {
   assert.deepEqual(await page.locator('#document-type option').evaluateAll(nodes => nodes.map(n => n.textContent)), [
     'Editais e Avisos de Contratações',
     'Atas de Registro de Preços',
-    'Contratos'
+    'Contratos',
+    'Planos de Contratações Anuais (PCA)'
   ]);
+  await page.locator('#document-type').selectOption('pcaorgao');
+  await page.waitForFunction(() => document.querySelector('#result-title').textContent === '1 plano');
+  assert.equal(await assertFilterCatalog('pcaorgao'), 4);
+  assert.match(await page.locator('.results-row').first().innerText(), /Prefeitura de Exemplo/);
+  check('PCA exibe órgão e quatro filtros próprios');
   await page.locator('#document-type').selectOption('ata');
   await page.waitForFunction(() => document.querySelector('#result-title').textContent === '24 atas');
   assert(await page.locator('.results-col[data-field="cancelado"]').isVisible());
   assert.equal(await page.locator('.results-col[data-field="valor_global"]').count(), 0);
-  check('Os três tipos oficiais estão disponíveis e atas apresentam colunas próprias');
+  check('Os quatro tipos estão disponíveis e atas apresentam colunas próprias');
   const ataRequests = [];
   const observeAta = r => {
     if (['documentDetails', 'documentRelated'].includes(r.method) && r.payload.document.type === 'ata')

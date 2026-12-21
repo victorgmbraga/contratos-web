@@ -52,6 +52,16 @@ export function createDetailsPanel({
   }
   function directDetailRow(document) {
     const { type, cnpj, ano, sequencial, sequencial_compra } = document;
+    if (type === 'pcaorgao')
+      return {
+        tipo_documento: type,
+        titulo: `PCA ${ano}`,
+        orgao_cnpj: cnpj,
+        ano,
+        _document: document,
+        _detail_from_url: true,
+        _direct_link: true
+      };
     const control =
       cnpj +
       '-' +
@@ -251,6 +261,7 @@ export function createDetailsPanel({
       ['data_fim_vigencia', 'dataVigenciaFim'],
       ['cancelado']
     ],
+    pcaorgao: [['valor_global', 'valorTotal'], ['quantidade'], ['data_atualizacao_pncp', 'dataAtualizacao']],
     contrato: [
       ['fornecedor_nome', 'nomeRazaoSocialFornecedor'],
       ['valor_global', 'valorGlobal'],
@@ -294,21 +305,23 @@ export function createDetailsPanel({
       const text =
         field.value == null
           ? '—'
-          : type === 'decimal'
-            ? money(field.value)
-            : type === 'date'
-              ? date(field.value)
-              : type === 'datetime'
-                ? (proposalDeadline.test(field.field) ? brasiliaTime : time)(field.value)
-                : type === 'boolean'
-                  ? field.value
-                    ? 'Sim'
-                    : 'Não'
-                  : type === 'cnpj'
-                    ? formatCnpj(field.value)
-                    : type === 'cpf-cnpj'
-                      ? formatCpfCnpj(field.value)
-                      : String(field.value);
+          : type === 'quantity'
+            ? quantity(field.value)
+            : type === 'decimal'
+              ? money(field.value)
+              : type === 'date'
+                ? date(field.value)
+                : type === 'datetime'
+                  ? (proposalDeadline.test(field.field) ? brasiliaTime : time)(field.value)
+                  : type === 'boolean'
+                    ? field.value
+                      ? 'Sim'
+                      : 'Não'
+                    : type === 'cnpj'
+                      ? formatCnpj(field.value)
+                      : type === 'cpf-cnpj'
+                        ? formatCpfCnpj(field.value)
+                        : String(field.value);
       const link =
         links &&
         (field.document ? internalControlAnchor(text, field.document) : field.url && safeAnchor(text, field.url));
@@ -415,10 +428,23 @@ export function createDetailsPanel({
             card.append(
               el(
                 'h4',
-                `${{ partesenvolvidas: 'Parte envolvida', termos: 'Termo', empenhos: 'Empenho', instrumentocobranca: 'Instrumento de cobrança' }[resource]}`
+                resource === 'itens'
+                  ? `Item ${record.sequencial}`
+                  : `${{ unidades: 'Unidade', categorias: 'Categoria', partesenvolvidas: 'Parte envolvida', termos: 'Termo', empenhos: 'Empenho', instrumentocobranca: 'Instrumento de cobrança' }[resource]}`
               )
             );
             appendFields(card, record.fields);
+            if (resource === 'unidades') {
+              const unit = { ...detailIdentity(doc), sequencial: record.sequencial };
+              const button = el('button', 'Ver itens da unidade', 'button small');
+              button.type = 'button';
+              const name = record.fields.find(f => f.field === 'nomeUnidade')?.value;
+              if (name) button.setAttribute('aria-label', `Ver itens da unidade ${name}`);
+              button.addEventListener('click', () =>
+                openDetails(directDetailRow(unit), { tab: 'itens', navigationMode: 'linked' })
+              );
+              card.append(button);
+            }
             if (record.sequencial && ['termos', 'empenhos', 'instrumentocobranca'].includes(resource)) {
               const label = resource === 'termos' ? 'Arquivos do termo' : 'Ver detalhes',
                 button = el('button', label, 'button small'),
@@ -611,7 +637,8 @@ export function createDetailsPanel({
     content.replaceChildren();
     const objectSummary = el(
       'p',
-      doc.objeto_compra ?? (doc._detail_from_url ? 'Carregando detalhes do documento…' : 'Objeto não informado.'),
+      (doc.tipo_documento === 'pcaorgao' ? doc.orgao_nome : doc.objeto_compra) ??
+        (doc._detail_from_url ? 'Carregando detalhes do documento…' : 'Objeto não informado.'),
       'detail-object'
     );
     content.append(objectSummary);
@@ -750,40 +777,43 @@ export function createDetailsPanel({
       'uf',
       'municipio_nome'
     ];
-    const fieldNames = [
-      ...common,
-      ...(kind === 'edital'
-        ? [
-            'modalidade_nome',
-            'situacao_compra_nome_pncp',
-            'data_publicacao_pncp',
-            'data_atualizacao_pncp',
-            'valor_total_estimado',
-            'valor_total_homologado'
-          ]
-        : kind === 'ata'
-          ? [
-              'modalidade_nome',
-              'data_publicacao_pncp',
-              'data_atualizacao_pncp',
-              'data_assinatura',
-              'data_inicio_vigencia',
-              'data_fim_vigencia',
-              'cancelado',
-              'permite_adesao'
-            ]
-          : [
-              'tipo_contrato_nome',
-              'fornecedor_nome',
-              'fornecedor_ni',
-              'valor_global',
-              'data_assinatura',
-              'data_inicio_vigencia',
-              'data_fim_vigencia',
-              'data_publicacao_pncp',
-              'data_atualizacao_pncp'
-            ])
-    ];
+    const fieldNames =
+      kind === 'pcaorgao'
+        ? ['ano', 'orgao_nome', 'orgao_cnpj', 'valor_global', 'data_atualizacao_pncp', 'data_publicacao_pncp']
+        : [
+            ...common,
+            ...(kind === 'edital'
+              ? [
+                  'modalidade_nome',
+                  'situacao_compra_nome_pncp',
+                  'data_publicacao_pncp',
+                  'data_atualizacao_pncp',
+                  'valor_total_estimado',
+                  'valor_total_homologado'
+                ]
+              : kind === 'ata'
+                ? [
+                    'modalidade_nome',
+                    'data_publicacao_pncp',
+                    'data_atualizacao_pncp',
+                    'data_assinatura',
+                    'data_inicio_vigencia',
+                    'data_fim_vigencia',
+                    'cancelado',
+                    'permite_adesao'
+                  ]
+                : [
+                    'tipo_contrato_nome',
+                    'fornecedor_nome',
+                    'fornecedor_ni',
+                    'valor_global',
+                    'data_assinatura',
+                    'data_inicio_vigencia',
+                    'data_fim_vigencia',
+                    'data_publicacao_pncp',
+                    'data_atualizacao_pncp'
+                  ])
+          ];
     const schemaFields = source =>
       joinOrganizationFields(
         fieldNames.map(name => {
@@ -852,8 +882,16 @@ export function createDetailsPanel({
           if (forceDetails) {
             $('details-kind').textContent = data.titulo || indexedRowFor(identity)?.titulo || doc.titulo;
           }
-          detailStatus.textContent = '';
-          detailStatus.hidden = true;
+          const total = data.fields.find(f => f.field === 'valorTotal')?.value;
+          const changed =
+            kind === 'pcaorgao' &&
+            doc.valor_global != null &&
+            total != null &&
+            quantity(total) !== quantity(doc.valor_global);
+          detailStatus.textContent = changed
+            ? `O valor da busca (${money(doc.valor_global)}) difere do consolidado do PNCP. As atualizações podem ocorrer em momentos diferentes.`
+            : '';
+          detailStatus.hidden = !changed;
         } catch (error) {
           if (session.current('detail', token) && error.name !== 'AbortError') {
             if (forceDetails) {
@@ -1100,6 +1138,12 @@ export function createDetailsPanel({
       }
     }
     const sections = {
+      pcaorgao: identity?.sequencial
+        ? [['itens', 'Itens planejados']]
+        : [
+            ['unidades', 'Unidades'],
+            ['categorias', 'Categorias']
+          ],
       edital: [
         ['arquivos', 'Arquivos'],
         ['atas', 'Atas de Registro de Preço'],
