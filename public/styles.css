@@ -2176,3 +2176,64 @@ dialog select[multiple] {
 .detail-grid > .detail-wide {
   grid-column: 1 / -1;
 }
+#favorite-button[aria-pressed='true'] path {
+  fill: currentColor;
+}
+#favorite-list a,
+#search-changes a {
+  display: block;
+  padding: 0.5rem;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+#search-changes summary {
+  cursor: pointer;
+  padding-block: 0.4rem;
+  overflow-wrap: anywhere;
+}
+#search-changes {
+  font-size: 0.875rem;
+}
+.deadline-soon {
+  font-weight: 700;
+  border-bottom: 2px solid currentColor;
+}
+.deadline-soon::before {
+  content: 'Prazo próximo · ';
+}
+.purchase-cycle {
+  margin: 0 0 1rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+}
+.purchase-cycle summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.purchase-cycle ol {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  padding: 0;
+}
+.purchase-cycle li + li::before {
+  content: '→';
+  margin-right: 0.55rem;
+}
+.purchase-cycle [aria-current] {
+  font-weight: 700;
+}
+.purchase-cycle p {
+  margin-bottom: 0;
+}
+.related-card > a + a {
+  margin-left: 1rem;
+}
+
+#favorite-status:empty {
+  display: none;
+}

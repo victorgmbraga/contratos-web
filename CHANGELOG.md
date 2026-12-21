@@ -2,10 +2,15 @@
 
 As versões seguem o [versionamento semântico](https://semver.org/lang/pt-BR/). A versão fica em [`package.json`](package.json); o site publicado acompanha a `main`.
 
-## Próxima versão
+## 2.12.0
+
+- Exporta até 100 documentos em Excel, com abas separadas para itens, resultados, links de arquivos e avisos. Em PCA e IRP, a opção de exportar apenas itens pula consultas desnecessárias. A geração ocorre no navegador, inclusive no HTML único.
+- Mostra o ciclo da contratação, abre contratos vinculados dentro do painel e reconhece referências explícitas entre PCA e edital. A consulta ao plano do órgão por exercício aparece separada dos vínculos confirmados.
+- Adiciona favoritos e comparação dos primeiros 100 resultados ao repetir buscas salvas. Mantém as últimas cinco comparações com mudanças e destaca prazos nos próximos sete dias.
+- Reutiliza páginas já consultadas do histórico de IRP por até um minuto no painel. Acrescenta colunas opcionais de código da situação e margem de preferência.
+- Separa o orçamento do módulo Excel, carregado sob demanda, e mantém o build sem dependências de produção.
 
 - Adiciona a pesquisa de Intenções de Registro de Preços (IRP) com 16 filtros, prazo de manifestação e links diretos para detalhes, itens, arquivos e histórico. O CSV inclui o prazo e o tipo de item. O JSON completo inclui as listagens e os links de download.
-
 - Adiciona os Planos de Contratações Anuais (PCA) à pesquisa, com filtros de ano, órgão, esfera e poder. Os detalhes mostram o consolidado, os valores por categoria e os itens de cada unidade. A tabela e o CSV mantêm o valor da busca e o painel avisa quando o consolidado difere. O JSON completo inclui as unidades e seus itens.
 - Oculta **ID do critério de julgamento** (`criterio_julgamento_id`) nos detalhes quando o PNCP não informa o nome correspondente; **Critério de julgamento** continua exibido quando o nome vem preenchido.
 - Alinha filtros, ordenação e ajuda de busca às atualizações recentes do PNCP: habilita os filtros de fim da vigência (`data_fim_vigencia_inicio/fim`) e o atalho da coluna **Fim da vigência** em contratos; restringe `permite_adesao` a atas e IRPs e `exigencia_conteudo_nacional` a editais e IRPs (onde a API do PNCP efetivamente indexa esses campos); remove de atas as ordenações `valor`/`-valor` retiradas do portal oficial; e atualiza **Onde a busca procura** para exibir os campos pesquisados pelo PNCP conforme o tipo selecionado (editais, atas ou contratos).

@@ -643,7 +643,7 @@ try {
   await page.waitForFunction(() => document.querySelector('#export-button').getAttribute('aria-expanded') === 'true');
   assert.deepEqual(
     await page.locator('#export-menu [role="menuitem"]').evaluateAll(nodes => nodes.map(node => node.id)),
-    ['export-all-button', 'export-page-button', 'export-full-button']
+    ['export-all-button', 'export-page-button', 'export-excel-button', 'export-items-button', 'export-full-button']
   );
   await page.waitForFunction(() => document.activeElement.id === 'export-all-button');
   await page.keyboard.press('End');

@@ -62,9 +62,16 @@ function money(value) {
   if (!match) return String(value);
   return `${match[1]}R$ ${match[2].replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${(match[3] || '').padEnd(2, '0')}`;
 }
+export function deadlineSoon(value, now = Date.now()) {
+  if (typeof value !== 'string') return false;
+  const stamp = validDate(value) ? value + 'T23:59:59-03:00' : parseIsoTimestamp(value);
+  if (!stamp) return false;
+  const end = Date.parse(typeof stamp === 'string' ? stamp : stamp.zone ? value : value + '-03:00');
+  return end >= now && end - now <= 7 * 86400000;
+}
 // Cells render source text as text and nodes; the table only appends them.
 export function createCellRenderer(el) {
-  return function renderCell(value, column) {
+  return function renderCell(value, column, row = null) {
     const node = el(
       'span',
       value === null || value === undefined
@@ -85,6 +92,12 @@ export function createCellRenderer(el) {
                     ? formatCpfCnpj(value)
                     : String(value)
     );
+    if (
+      !row?.cancelado &&
+      ['prazo_manifestacao_interesse', 'data_fim_vigencia'].includes(column.field) &&
+      deadlineSoon(value)
+    )
+      node.className = 'deadline-soon';
     if (column.field === 'objeto_compra') {
       node.className = 'object-text';
       node.title = value ?? '';

@@ -174,6 +174,10 @@ node test/measure-build.mjs
 node test/table-benchmark.mjs
 ```
 
+Na transição da versão 2.11.0 para 2.12.0 por push na `main`, o job `release` aguarda o deploy verificado, publica a tag e a release com o HTML já validado e confere o SHA do commit e o digest do arquivo. A execução no PR não publica. O workflow de anexos continua disponível para releases publicadas manualmente.
+
+Os limites gzip de JavaScript são 55 KiB para a interface principal, 38 KiB para o Worker, 92 KiB para o conjunto sem Excel, 4 KiB para o módulo de planilha sob demanda e 96 KiB no total.
+
 O script `measure-build.mjs` informa bytes brutos e gzip por asset e totais de JavaScript/CSS. `npm run test:budget` falha quando o JavaScript/CSS do build ultrapassa os limites definidos em [`test/performance-budget.mjs`](../test/performance-budget.mjs); ele roda no workflow de validação e antes da publicação. `table-benchmark.mjs` mede a atualização de 100 registros com todas as colunas, até dois frames após a consulta, descarta o aquecimento e informa sete amostras, mediana e quantidade de nós DOM. Ele usa o mesmo navegador e as mesmas opções do runner descritas abaixo. Compare execuções no mesmo navegador, máquina e condições de carga. O teste de exportação informa separadamente o custo da coleta de 10.000 documentos; esse conjunto não é montado na tabela.
 
 ### Opções do runner

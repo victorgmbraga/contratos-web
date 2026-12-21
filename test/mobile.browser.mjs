@@ -304,6 +304,7 @@ try {
       'clear-button',
       'mobile-export-all-button',
       'mobile-export-page-button',
+      'mobile-export-excel-button',
       'mobile-export-full-button',
       'theme-button'
     ]

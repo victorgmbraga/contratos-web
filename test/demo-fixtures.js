@@ -663,6 +663,7 @@ export function demoFetch(url) {
         ...unit,
         numeroItem: i + 1,
         descricao: `Caderno ${i + 1}`,
+        numeroControlePncpCompra: i === 0 ? demoDocuments[0].numero_controle_pncp : null,
         quantidade: '3.5000',
         valorUnitario: '3.4500',
         dataDesejada: '2026-03-01'

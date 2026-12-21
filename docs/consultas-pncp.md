@@ -17,7 +17,7 @@ O Worker consulta `https://pncp.gov.br/api/search` para pesquisa, filtros e suge
 | `documentRelated` | `{document, resource, page, size, pagination_mode?}` | Listagem dos detalhes de qualquer tipo documental |
 | `contractChild` | `{document, resource, sequence}` | Detalhes do registro filho de contrato |
 | `export` | `{query, scope?}` | Buffers CSV (`ArrayBuffer[]`), nome, MIME e metadados compactos |
-| `fullExport` | `{query}` | Buffers (`ArrayBuffer[]`) do JSON estruturado por documento, com os links dos arquivos, nome, MIME e metadados |
+| `fullExport` | `{query, format?}` | Buffers (`ArrayBuffer[]`) do JSON ou XLSX, nome, MIME e metadados |
 
 Esses métodos são locais, não URLs HTTP. Campos e métodos desconhecidos são rejeitados antes da consulta à fonte. Cancelamento rejeita a chamada com `AbortError`; erros do Worker preservam `code`, `message`, `status`, `details` e `retryable`.
 
@@ -361,6 +361,8 @@ O resultado contém `chunks` como `ArrayBuffer[]`, `mime`, `filename` e `metadat
 Total acima do limite, mudança de total, duplicação, identidade ausente, página incompleta, cancelamento e limites de bytes interrompem a operação. Buffers são transferidos somente após conclusão; não há download parcial. A interface revoga a URL do Blob após o download. `snapshot_guaranteed` é `false`.
 
 ### Exportação completa
+
+O método `fullExport` recebe `{query, format}`. O formato padrão é `json`. Use `xlsx` para a pasta de trabalho completa ou `items` para os itens de PCA e IRP. Os três usam a mesma verificação de identidade, paginação e limites de coleta. O modo de itens ignora o histórico, os arquivos, os detalhes e as categorias. As falhas parciais entram na aba Avisos, com seção e código.
 
 `service.call("fullExport", {query}, {signal, onProgress})` ([`src/full-export.js`](../src/full-export.js)) refaz a busca com os critérios da última pesquisa. Total acima de 100 documentos gera `EXPORT_TOO_BROAD` e identidades duplicadas geram `SOURCE_CHANGED` antes de qualquer detalhe. Para cada edital, a exportação valida a quantidade de registros de cada página e exige números de item válidos e únicos na coleta inteira. Quando há várias páginas ou a única página está cheia, reconfere o total no fim. Se houver item duplicado ou sem número válido, registra `SOURCE_CHANGED` na seção de itens. Quando presente e não nulo, `temResultado` deve ser booleano. Outros tipos geram `INVALID_UPSTREAM` na consulta de itens e na respectiva seção do JSON. Após a validação, a exportação consulta `itemResults` para os itens com `temResultado` igual a `true`. Para todos os tipos, coleta `documentDetails` e as páginas de `documentRelated` de cada aba. As listagens usam páginas de 50 porque o PNCP recusa 100 em contratos de uma contratação. O histórico de contratos segue `until_empty` quando necessário. Nos contratos, a coleta também chama `contractChild` para cada termo, empenho e instrumento de cobrança.
 

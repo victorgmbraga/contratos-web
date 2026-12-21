@@ -26,6 +26,10 @@ afterEach(() => {
   for (const cleanup of pendingDownloadCleanups) cleanup();
 });
 
+function detailContent(ui) {
+  return ui.nodes.get('detail-panel-detalhes').children.filter(child => child.className !== 'purchase-cycle');
+}
+
 function paginationButton(pager, action) {
   const buttons = Array.from(pager.children).flatMap(node => (node.tagName === 'button' ? [node] : node.children));
   return buttons.find(button => button.dataset.page === String(action));
@@ -514,9 +518,8 @@ test('FILTER-YEARS-UI-01: preserva anos fora de AAAA nas opções, seleções, b
 
 test('DETAIL-DEADLINES-01: prazos de propostas preservam o horário publicado na busca e no link direto', async () => {
   const deadlines = ui =>
-    ui.nodes
-      .get('detail-panel-detalhes')
-      .children[0].children.map(n => [n.children[0].textContent, n.children[1].textContent])
+    detailContent(ui)[0]
+      .children.map(n => [n.children[0].textContent, n.children[1].textContent])
       .filter(([title]) => title.endsWith('do recebimento de propostas'));
   const expected = [
     ['Início do recebimento de propostas', '18/11/2026 08:30 (horário de Brasília)'],
@@ -632,7 +635,7 @@ test('DETAIL-TABS-01: rótulos, campos, vínculos ARIA e links de cabeçalho cor
     assert.equal(button.getAttribute('aria-selected'), String(index === 0));
     assert.equal(button.tabIndex, index === 0 ? 0 : -1);
   }
-  const grid = ui.nodes.get('detail-panel-detalhes').children[0],
+  const grid = detailContent(ui)[0],
     labels = grid.children.map(n => n.children[0].textContent);
   // Campos principais primeiro, valores adjacentes e informações complementares ao final.
   const highlighted = grid.children.filter(n => n.className === 'detail-highlight').map(n => n.children[0].textContent);
@@ -3973,7 +3976,7 @@ test('CONTRACTS-UI-02: detalhes de contratos exibem os campos próprios sem busc
   assert.equal(ui.nodes.get('details-kind').textContent, demoContracts[0].title);
   assert.equal(ui.itemRequests.length, 0);
   assert(!ui.all.some(n => n.className === 'items-section'));
-  const values = ui.nodes.get('detail-panel-detalhes').children[0].children.map(wrap => wrap.children[1].textContent);
+  const values = detailContent(ui)[0].children.map(wrap => wrap.children[1].textContent);
   assert(values.includes('R$ 10.000,50'));
   assert(values.includes('01.234.567/0001-89'), 'CNPJ do fornecedor com máscara');
 });
@@ -4055,14 +4058,12 @@ test('ATAS-UI-02: o painel de ata carrega detalhes completos e quatro listas com
     ['Detalhes (19)', 'Partes envolvidas (1)', 'Contratos (2)', 'Arquivos (12)', 'Histórico (12)']
   );
   assert.equal(ui.nodes.get('details-kind').textContent, demoAtas[2].title);
-  const titles = ui.nodes.get('detail-panel-detalhes').children[0].children.map(f => f.children[0].textContent);
+  const titles = detailContent(ui)[0].children.map(f => f.children[0].textContent);
   assert(titles.includes('Número da ata'));
   assert(titles.includes('Permite adesão'));
   assert(!titles.includes('Valor estimado'));
   assert(!titles.includes('Fornecedor'));
-  const origin = ui.nodes
-    .get('detail-panel-detalhes')
-    .children[0].children.find(f => f.children[0].textContent === 'Contratação de origem');
+  const origin = detailContent(ui)[0].children.find(f => f.children[0].textContent === 'Contratação de origem');
   const originControl = origin.children[1].children[0];
   assert.equal(originControl.tagName, 'button');
   assert.equal(originControl.getAttribute('aria-label'), 'Abrir 00000000000000-1-000003/2026 no Contratos Web');
@@ -4086,9 +4087,7 @@ test('CONTRACTS-UI-04: os dados nativos e cinco listas do contrato carregam ante
   assert(
     ui.relatedRequests.every(r => r.document.type === 'contrato' && r.document.sequencial === '1' && r.size === 10)
   );
-  const fields = ui.nodes
-    .get('detail-panel-detalhes')
-    .children[0].children.map(w => [w.children[0].textContent, w.children[1].textContent]);
+  const fields = detailContent(ui)[0].children.map(w => [w.children[0].textContent, w.children[1].textContent]);
   assert(fields.some(([label, value]) => label === 'Valor da parcela' && value === 'R$ 100,0000'));
   assert(fields.some(([label, value]) => label === 'Processo' && value === 'DEMO-1/2026'));
   assert(!fields.some(([label]) => label === 'Modalidade'));
@@ -4233,12 +4232,12 @@ test('CONTRACTS-UI-07: emenda parlamentar booleana carrega os detalhes e exibe N
       }
     });
     await ui.openDocument(project(demoContracts[0]));
-    const panel = ui.nodes.get('detail-panel-detalhes'),
-      field = panel.children[0].children.find(f => f.children[0].textContent === 'Emenda parlamentar');
+    const panel = detailContent(ui),
+      field = panel[0].children.find(f => f.children[0].textContent === 'Emenda parlamentar');
     assert(field);
     assert.equal(field.children[1].textContent, label);
     assert.equal(ui.nodes.get('detail-tab-detalhes').dataset.state, 'loaded');
-    assert.equal(panel.children[2].hidden, true);
+    assert.equal(panel[2].hidden, true);
     assert.equal(ui.documentRequests.length, 1);
     assert.equal(ui.relatedRequests.length, 5);
   }
@@ -4357,16 +4356,16 @@ test('DOCUMENTS-UI-01: falha de detalhes conserva a busca, permite tentar novame
     }
   });
   await ui.openDocument(project(demoAtas[0]));
-  const panel = ui.nodes.get('detail-panel-detalhes');
+  const panel = detailContent(ui);
   assert.equal(ui.nodes.get('detail-tab-detalhes').dataset.state, 'error');
   // UF e Município aparecem juntos como Localidade da Unidade.
-  assert.equal(panel.children[0].children.length, 12);
-  assert.match(panel.children[1].textContent, /Falha de detalhes/);
-  assert.equal(panel.children[2].hidden, false);
+  assert.equal(panel[0].children.length, 12);
+  assert.match(panel[1].textContent, /Falha de detalhes/);
+  assert.equal(panel[2].hidden, false);
   assert.equal(ui.relatedRequests.length, 4);
   assert.equal(ui.nodes.get('detail-tab-arquivos').dataset.state, 'loaded');
   failed = false;
-  await panel.children[2].fire('click');
+  await panel[2].fire('click');
   assert.equal(ui.nodes.get('detail-tab-detalhes').textContent, 'Detalhes (19)');
   assert.equal(ui.documentRequests.length, 2);
   assert.equal(ui.relatedRequests.length, 4);
@@ -4405,7 +4404,7 @@ test('DOCUMENTS-UI-03: ausência de identificadores originais preserva campos da
   assert.equal(ui.relatedRequests.length, 0);
   assert.equal(ui.itemRequests.length, 0);
   assert.equal(ui.nodes.get('detail-tab-detalhes').dataset.state, 'unavailable');
-  assert.equal(ui.nodes.get('detail-panel-detalhes').children[0].children.length, 12);
+  assert.equal(detailContent(ui)[0].children.length, 12);
   for (const name of ['partesenvolvidas', 'contratos', 'arquivos', 'historico'])
     assert.equal(ui.nodes.get(`detail-tab-${name}`).dataset.state, 'unavailable');
 });
@@ -4417,7 +4416,7 @@ test('CONTRACTS-UI-09: o fallback de contrato preserva máscara do CPF/CNPJ e li
     }
   });
   await ui.openDocument(project(demoContracts[0]));
-  const fields = ui.nodes.get('detail-panel-detalhes').children[0].children,
+  const fields = detailContent(ui)[0].children,
     byLabel = label => fields.find(field => field.children[0].textContent === label);
   assert.equal(byLabel('CPF/CNPJ do fornecedor').children[1].textContent, '01.234.567/0001-89');
   const control = byLabel('Controle PNCP').children[1].children[0];
@@ -4555,7 +4554,7 @@ test('Identidade conflitante exibe dados indexados sem links ou consultas de det
   for (const displayed of [row, { ...row, _raw: undefined }]) {
     await ui.openDocument(displayed);
     assert.equal(ui.nodes.get('details-dialog').open, true);
-    const [grid] = ui.nodes.get('detail-panel-detalhes').children;
+    const [grid] = detailContent(ui);
     assert(grid.children.every(field => field.children[1].children.length === 0));
     assert.equal(ui.browser.href(), href);
     assert.deepEqual(ui.documentRequests, []);
@@ -4567,7 +4566,7 @@ test('Identidade conflitante exibe dados indexados sem links ou consultas de det
   directUrl.searchParams.set('detalhe', 'edital/00000000000000/2026/1');
   await ui.browser.visit(directUrl.href);
   assert.equal(ui.documentRequests.length, 1);
-  assert.match(ui.nodes.get('detail-panel-detalhes').children[1].textContent, /Detalhe indisponível/);
+  assert.match(detailContent(ui)[1].textContent, /Detalhe indisponível/);
   assert.notEqual(ui.nodes.get('details-kind').textContent, conflict.title);
 });
 
@@ -4803,7 +4802,7 @@ test('CACHE-UI-02: página em cache preserva detalhes indexados de editais com o
     const snapshots = [];
     for (const row of rows) {
       await ui.openDocument(row);
-      const [grid] = ui.nodes.get('detail-panel-detalhes').children;
+      const [grid] = detailContent(ui);
       if (row._identity_conflict) assert(grid.children.every(field => field.children[1].children.length === 0));
       snapshots.push(grid.children.map(({ children: [label, value] }) => [label.textContent, value.textContent]));
       ui.nodes.get('details-dialog').close();
@@ -5136,7 +5135,7 @@ test('UI-FIX-01: remoção de chip desabilitado em amparos_legais e fallback de 
       throw new Error('Detalhes indisponíveis.');
     }
   });
-  const fields = direct.nodes.get('detail-panel-detalhes').children[0].children,
+  const fields = detailContent(direct)[0].children,
     byLabel = label => fields.find(field => field.children[0].textContent === label);
   assert.equal(byLabel('CPF/CNPJ do fornecedor').children[1].textContent, '01.234.567/0001-89');
   assert.equal(byLabel('Fornecedor').children[1].textContent, 'Fornecedor sintético A');

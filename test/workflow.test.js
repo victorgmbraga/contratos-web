@@ -174,3 +174,15 @@ test('WORKFLOW-05: actions fixadas por SHA completo, auditoria das dependências
   assert.match(dependabot, /package-ecosystem: npm/);
   assert.match(dependabot, /package-ecosystem: github-actions/);
 });
+
+test('a v2.12.0 usa o HTML validado e depende do deploy após a mudança de versão na main', () => {
+  const release = jobs.get('release');
+  assert.deepEqual(needs(release), ['validate', 'deploy']);
+  assert.match(
+    release,
+    /github.event_name == 'push' && github.ref == 'refs\/heads\/main' && needs.validate.outputs.release == 'v2.12.0'/
+  );
+  assert.equal(artifactName(release, 'download-artifact'), '${{ needs.validate.outputs.browser_artifact }}');
+  assert.match(release, /gh release create v2\.12\.0 "\$file" --target "\$GITHUB_SHA"/);
+  assert.match(release, /sha256sum/);
+});

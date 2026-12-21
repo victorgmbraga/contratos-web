@@ -259,10 +259,21 @@
             </p>
             <ul id="search-presets" class="search-library-list"></ul>
           </section>
+          <section aria-labelledby="favorite-title">
+            <h3 id="favorite-title" tabindex="-1">Favoritos</h3>
+            <p id="favorites-empty" class="search-help-intro">Use a estrela nos detalhes para guardar um documento.</p>
+            <ul id="favorite-list" class="search-library-list"></ul>
+            <p id="monitor-storage" hidden>Armazenamento indisponível. Favoritos e histórico ficam só nesta sessão.</p>
+          </section>
           <section aria-labelledby="saved-searches-title">
             <h3 id="saved-searches-title">Minhas buscas</h3>
             <p id="saved-searches-empty" class="search-help-intro">Nenhuma busca salva neste navegador.</p>
             <ul id="saved-searches" class="search-library-list"></ul>
+            <p class="search-help-intro">
+              Ao consultar novamente uma busca salva, comparamos os primeiros 100 resultados com a consulta anterior
+              neste navegador.
+            </p>
+            <div id="search-changes"></div>
             <form id="save-search-form" class="save-search-form">
               <label for="save-search-name">Salvar a busca atual (texto, filtros e status)</label>
               <span class="save-search-row"
@@ -402,6 +413,19 @@
               <path d="M8 9h8M8 13h8M8 17h5" />
             </svg>
           </button>
+          <button type="button" id="mobile-export-excel-button" class="button" aria-label="Excel (.xlsx)" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4zM4 9h16M12 9v12M4 15h16" /></svg>
+          </button>
+          <button
+            type="button"
+            id="mobile-export-items-button"
+            class="button"
+            aria-label="Itens em Excel"
+            hidden
+            disabled
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12" /></svg>
+          </button>
           <button type="button" id="mobile-export-full-button" class="button" aria-label="Exportação completa" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M12 10v7m-3-3 3 3 3-3" />
@@ -419,6 +443,14 @@
       <button type="button" id="export-page-button" class="export-option" role="menuitem">
         <span class="export-option-label">Página atual</span
         ><span class="export-option-note">Somente os registros desta página</span>
+      </button>
+      <button type="button" id="export-excel-button" class="export-option" role="menuitem" disabled>
+        <span class="export-option-label">Excel (.xlsx)</span
+        ><span class="export-option-note">Até 100 documentos, com itens, resultados e arquivos em abas separadas</span>
+      </button>
+      <button type="button" id="export-items-button" class="export-option" role="menuitem" hidden disabled>
+        <span class="export-option-label">Itens em Excel</span
+        ><span class="export-option-note">Somente os itens de até 100 documentos</span>
       </button>
       <button type="button" id="export-full-button" class="export-option" role="menuitem" disabled>
         <span class="export-option-label">Exportação completa</span
@@ -532,6 +564,18 @@
         <span id="details-kind" class="eyebrow"></span>
         <div class="details-actions">
           <button
+            id="favorite-button"
+            class="icon-button"
+            type="button"
+            aria-label="Adicionar aos favoritos"
+            aria-pressed="false"
+            hidden
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z" />
+            </svg>
+          </button>
+          <button
             id="details-back"
             type="button"
             class="icon-button"
@@ -546,6 +590,7 @@
           </button>
         </div>
       </div>
+      <p id="favorite-status" role="status"></p>
       <div id="details-content"></div>
     </dialog>
     <dialog id="description-dialog" class="modal description-modal" aria-labelledby="description-title">

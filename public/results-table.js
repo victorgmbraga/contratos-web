@@ -373,6 +373,7 @@ export function createResultsTable({
       if (
         previous &&
         previous.row.titulo === row.titulo &&
+        previous.row.cancelado === row.cancelado &&
         visible.every(column => Object.is(previous.row[column.field], row[column.field]))
       ) {
         previous.row = row;
@@ -385,7 +386,7 @@ export function createResultsTable({
         const td = node('td', 'results-cell');
         td.dataset.field = column.field;
         const content = renderCell
-          ? renderCell(row[column.field], column)
+          ? renderCell(row[column.field], column, row)
           : node('span', null, row[column.field] ?? '—');
         if (column === detailsColumn) {
           const button = node('button', 'results-open');

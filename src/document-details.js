@@ -250,11 +250,20 @@ const omittedFields = new Set([
   'ano',
   'numero_sequencial'
 ]);
+function planReference(path, value) {
+  if (!/^numero_?controle_?(?:pncp_?)?pca$/i.test(path)) return null;
+  const match = /^([A-Z0-9]{12}\d{2})-0-(\d{1,256})\/(\d{4})$/.exec(value);
+  if (!match) return null;
+  const document = { type: 'pcaorgao', cnpj: match[1], ano: match[3], sequencial: match[2].replace(/^0+(?=\d)/, '') };
+  return validDocumentIdentity(document) ? document : null;
+}
 function indexedField(path, title, type, value) {
   if (type === 'boolean') return typeof value === 'boolean' ? { field: path, title, type, value } : null;
   const text = type === 'text' ? String(value) : type === 'decimal' ? optionalDecimal(value) : scalarText(value);
   if (text == null) return null;
   const field = { field: path, title, type, value: text };
+  const plan = planReference(path, text);
+  if (plan) return { ...field, document: plan };
   if (type === 'control') return { ...field, url: controlLink(text) };
   const url = type === 'link' && safeLink(text);
   return url ? { ...field, url } : field;
@@ -483,7 +492,8 @@ const definitions = {
     field('pdmDescricao', 'PDM'),
     field('grupoContratacaoCodigo', 'Código do grupo'),
     field('grupoContratacaoNome', 'Grupo da contratação'),
-    field('numeroContratacao', 'Contratação'),
+    field('numeroContratacao', 'Contratação', 'purchase'),
+    field('numeroControlePncpCompra', 'Edital vinculado', 'purchase'),
     field('dataAtualizacao', 'Atualização', 'date')
   ],
   edital: [
@@ -642,7 +652,8 @@ function nativeExtraField(path, normalized) {
       value: decimal ?? String(normalized)
     };
   }
-  if (/numeroControlePncp/i.test(path)) return indexedField(path, label, 'control', normalized);
+  if (planReference(path, normalized) || /numeroControlePncp/i.test(path))
+    return indexedField(path, label, 'control', normalized);
   if (/link|url/i.test(path)) return indexedField(path, label, 'link', normalized);
   if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:/.test(normalized) && /recebimento|proposta|inclusao|alteracao/i.test(path))
     return { field: path, title: label, type: 'datetime', value: String(normalized) };
